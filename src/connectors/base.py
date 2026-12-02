@@ -381,6 +381,15 @@ class Brain:
             default (currently 120s). The wake_up() function uses this to
             enforce its own deadline budget per recall() call. v0.15.3.
         """
+        # Provider-facing no-op: an empty/whitespace query means a caller
+        # (e.g. Hermes prefetch) had nothing to search for — that is not an
+        # error. Memory.recall keeps its strict ValueError contract for
+        # direct API/MCP callers; the connector layer absorbs the empty
+        # case here so background prefetch can't fail a turn or spam
+        # tracebacks (308 occurrences in brain-worker.log by 2026-12-02).
+        if not query or not query.strip():
+            return []
+
         from src.tier import Tier, coerce_optional_tier
 
         async def _recall() -> list[RecallResult]:

@@ -134,6 +134,46 @@ launchctl load ~/Library/LaunchAgents/com.duckbot.memory-watcher.plist
 
 ---
 
+## 9. Fresh brain workers deadlock in hnswlib addPoint on queue replay (FIXED in v0.19.1)
+
+**Problem:** From 2026-12-01 evening, Hermes brain recall and wake_up hung for
+minutes ("Running brain recall…" past 420s, prefetch timeouts, then
+`brain worker exited unexpectedly`). Long-lived workers kept working;
+every *fresh* worker wedged on its first recall and never answered again.
+
+**Root Cause:** Chroma replays `embeddings_queue` rows newer than the
+segment's persisted seq id on every load. 11 upsert rows (2026-11-16
+20:45–21:28 cluster + one 2026-11-29) sat unconsumed in the queue, and
+replaying them deadlocks inside hnswlib: `addPoint` for an upsert locks
+the existing element's mutex, then `searchBaseLayer` tries to lock the
+same (non-recursive) mutex when the traversal reaches that element — an
+upsert whose previous version is its own nearest neighbor deadlocks
+against itself. Verified by thread dump of a wedged worker: main thread
+parked 100% in `addPoint → searchBaseLayer → std::mutex::lock →
+__psynch_mutexwait`, no other thread holding anything. The wedged worker
+also held the sqlite write lock, which blocked all queue maintenance.
+Two amplifier bugs in our own code: the Hermes plugin kept a timed-out
+worker registered forever (its scratch thread held the client lock in
+`readline()`, so one wedge poisoned the whole session), and Hermes
+prefetch's empty queries raised `ValueError` out of `Memory.recall`
+(308 tracebacks in `brain-worker.log`).
+
+**Fix (v0.19.1):**
+- Store: sqlite `.backup` taken, then the 11 vector-bearing queue rows
+  deleted (backup preserves them; the memories keep their previously
+  indexed versions). Cold-start recall: never → ~1s.
+- Plugin `_WorkerClient.call`: on timeout, terminate the worker so the
+  lock frees and the next call respawns fresh.
+- `Brain.recall`: empty/whitespace query returns `[]` (connector-layer
+  no-op; `Memory.recall`'s strict contract unchanged).
+
+**Watch for:** any future re-ingest that upserts an already-indexed chunk
+can re-poison the queue the same way. If fresh workers wedge in
+`addPoint` again, check `embeddings_queue` for vector-bearing rows
+first — and prefer delete-then-add over upsert for re-ingests.
+
+---
+
 ## Future Improvements
 
 1. ~~Singleton MCP server~~ — ✅ Done in v0.15.2

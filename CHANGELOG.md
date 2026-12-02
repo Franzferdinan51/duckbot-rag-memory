@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.19.1 — Brain recall wedge: poison queue upserts + wedged-worker handling (2026-12-02)
+
+### Fixed
+
+- **Recall / wake_up hanging for minutes in Hermes** ("Running brain
+  recall" forever, prefetch timeouts, `brain worker exited unexpectedly`):
+  11 stale upsert rows in chroma's `embeddings_queue` (2026-11-16 +
+  2026-11-29) were replayed on every fresh worker start and deadlocked
+  inside hnswlib's `addPoint` — an upsert whose previous version is its
+  own nearest neighbor self-locks the element mutex during
+  `searchBaseLayer` (full thread dump: ISSUES.md #9). Long-lived workers
+  that had loaded before the rows existed were unaffected, which is why
+  the brain seemed to heal and break again per session. Store repaired on
+  the Mac 2026-12-02: sqlite backup taken first
+  (`data/chroma-backup-2026-12-02.sqlite3`), then the 11 vector-bearing
+  queue rows were removed — the affected memories keep their previously
+  indexed versions, and the removed rows survive in the backup for
+  re-ingest via delete-then-add if ever needed. Cold-start recall went
+  from never answering to ~1s.
+- **Plugin: a timed-out worker call now terminates the worker**
+  (`_WorkerClient.call`, both plugin copies): previously the wedged
+  process stayed registered and its scratch thread held the client lock
+  in `readline()` forever, so every later call queued behind it — one
+  wedge killed the brain for the rest of the session. Killing the worker
+  frees the lock via EOF; the next call respawns a fresh worker. The
+  timed-out call itself still raises `TimeoutError`.
+- **Empty recall queries are a no-op at the connector layer**
+  (`Brain.recall` returns `[]`): Hermes prefetch sends empty queries and
+  `Memory.recall`'s `ValueError` turned each into a worker traceback
+  (308 in `brain-worker.log`). `Memory.recall` keeps its strict contract
+  for direct API/MCP callers; `recall_verbatim` inherits the no-op via
+  `Brain.recall`.
+
 ## v0.19.0 — OpenClaw removed; the embedder loads itself (2026-11-26)
 
 Owner's direction: "we don't really support OpenClaw anymore because

@@ -159,6 +159,13 @@ class _WorkerClient:
             t.start()
             t.join(timeout)
             if t.is_alive():
+                # A wedged worker never recovers on its own, and its scratch
+                # thread stays parked in _call_blocking holding the lock —
+                # every later call queues behind it and the brain is dead
+                # until the session happens to close. Kill the worker: the
+                # parked readline() hits EOF, the lock frees, and the next
+                # call respawns a fresh worker. This call still times out.
+                self.close()
                 raise TimeoutError(f"brain worker {op} exceeded {timeout}s")
             if "error" in box:
                 raise box["error"]
