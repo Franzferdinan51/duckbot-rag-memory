@@ -178,7 +178,7 @@ def test_cli_compact_handles_bad_batch_env(monkeypatch, tmp_path):
 
     class FakeCollection:
         def __init__(self):
-            self.upsert_batches: list[int] = []
+            self.add_batches: list[int] = []
             self._rows = {
                 "dup": {"document": "old dup", "metadata": {"ingested_at": 1}},
                 "keep1": {"document": "keep1", "metadata": {"ingested_at": 10}},
@@ -208,8 +208,11 @@ def test_cli_compact_handles_bad_batch_env(monkeypatch, tmp_path):
                 "metadatas": [self._rows[i]["metadata"] for i in ids],
             }
 
-        def upsert(self, *, ids, documents, embeddings, metadatas):
-            self.upsert_batches.append(len(ids))
+        def delete(self, *, ids):
+            pass
+
+        def add(self, *, ids, documents, embeddings, metadatas):
+            self.add_batches.append(len(ids))
 
     class FakeBackend:
         name = "chroma"
@@ -234,16 +237,17 @@ def test_cli_compact_handles_bad_batch_env(monkeypatch, tmp_path):
     monkeypatch.setenv("DUCKBOT_CHROMA_UPSERT_BATCH", "not-a-number")
     rc = cmd_compact(None)
     assert rc == 0
-    assert holder["store"].backend._coll.upsert_batches == [4]
+    assert holder["store"].backend._coll.add_batches == [4]
 
 
-def test_cli_compact_batches_reupserts(monkeypatch, tmp_path):
-    """compact() should split large re-upserts into multiple calls."""
+def test_cli_compact_batches_rewrites(monkeypatch, tmp_path):
+    """compact() should split large rewrites (delete-then-add) into
+    multiple calls. (v0.19.2: rewrites never upsert — ISSUES #10.)"""
     from src.cli import cmd_compact
 
     class FakeCollection:
         def __init__(self):
-            self.upsert_batches: list[int] = []
+            self.add_batches: list[int] = []
 
         def get(self, ids=None, include=None):
             if ids is None:
@@ -268,8 +272,11 @@ def test_cli_compact_batches_reupserts(monkeypatch, tmp_path):
                 "metadatas": [{"ingested_at": idx} for idx, _ in enumerate(ids)],
             }
 
-        def upsert(self, *, ids, documents, embeddings, metadatas):
-            self.upsert_batches.append(len(ids))
+        def delete(self, *, ids):
+            pass
+
+        def add(self, *, ids, documents, embeddings, metadatas):
+            self.add_batches.append(len(ids))
 
     class FakeBackend:
         name = "chroma"
@@ -294,7 +301,7 @@ def test_cli_compact_batches_reupserts(monkeypatch, tmp_path):
     monkeypatch.setenv("DUCKBOT_CHROMA_UPSERT_BATCH", "2")
     rc = cmd_compact(None)
     assert rc == 0
-    assert holder["store"].backend._coll.upsert_batches == [2, 2, 1]
+    assert holder["store"].backend._coll.add_batches == [2, 2, 1]
 
 
 # -----------------------------------------------------------------------------

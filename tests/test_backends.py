@@ -317,8 +317,10 @@ def test_chroma_backend_verbatim_text_truncated_at_8kb(temp_chroma_backend):
 
 
 # -----------------------------------------------------------------------------
-# Batched upsert (v0.15.1) — guards against the macOS ChromaDB segfault
-# when a single coll.upsert() carries too many vectors.
+# Batched writes (v0.15.1 batching; v0.19.2 delete-then-add) — batching
+# guards against the macOS ChromaDB segfault when a single write carries
+# too many vectors; delete-then-add guards against the hnswlib queue
+# replay deadlock (ISSUES.md #9/#10).
 # -----------------------------------------------------------------------------
 
 
@@ -337,21 +339,22 @@ def _make_n_chunks(n: int) -> list[Chunk]:
     ]
 
 
-def test_chroma_add_chunks_batches_upserts(tmp_path, monkeypatch):
-    """Verify add_chunks splits a large ingest into multiple coll.upsert
-    calls. We patch the collection's upsert to count invocations."""
+def test_chroma_add_chunks_batches_writes(tmp_path, monkeypatch):
+    """Verify add_chunks splits a large ingest into multiple coll.add
+    calls. We patch the collection's add to count invocations.
+    (v0.19.2: writes are delete-then-add, never upsert — see ISSUES #10.)"""
     from src.backends.chroma import ChromaBackend, ChromaBackend as CB
     backend = ChromaBackend(persist_dir=tmp_path / "chroma")
 
     coll = backend._collections["semantic"]
     call_sizes: list[int] = []
-    real_upsert = coll.upsert
+    real_add = coll.add
 
-    def spy_upsert(*, ids, embeddings, **kw):
+    def spy_add(*, ids, embeddings, **kw):
         call_sizes.append(len(ids))
-        return real_upsert(ids=ids, embeddings=embeddings, **kw)
+        return real_add(ids=ids, embeddings=embeddings, **kw)
 
-    monkeypatch.setattr(coll, "upsert", spy_upsert)
+    monkeypatch.setattr(coll, "add", spy_add)
 
     # 75 chunks → with default batch=32 → ceil(75/32) = 3 calls
     # (32 + 32 + 11).
@@ -373,10 +376,10 @@ def test_chroma_add_chunks_env_override_batch_size(tmp_path, monkeypatch):
     coll = backend._collections["semantic"]
     call_sizes: list[int] = []
 
-    def spy_upsert(*, ids, embeddings, **kw):
+    def spy_add(*, ids, embeddings, **kw):
         call_sizes.append(len(ids))
 
-    monkeypatch.setattr(coll, "upsert", spy_upsert)
+    monkeypatch.setattr(coll, "add", spy_add)
 
     monkeypatch.setenv("DUCKBOT_CHROMA_UPSERT_BATCH", "10")
     chunks = _make_n_chunks(25)
@@ -396,16 +399,16 @@ def test_chroma_add_chunks_env_override_batch_size(tmp_path, monkeypatch):
 
 
 def test_chroma_add_chunks_single_batch_when_under_threshold(tmp_path, monkeypatch):
-    """≤ 32 chunks → exactly one upsert call (no unnecessary splitting)."""
+    """≤ 32 chunks → exactly one add call (no unnecessary splitting)."""
     from src.backends.chroma import ChromaBackend
     backend = ChromaBackend(persist_dir=tmp_path / "chroma")
     coll = backend._collections["semantic"]
     call_count = {"n": 0}
 
-    def spy_upsert(*, ids, embeddings, **kw):
+    def spy_add(*, ids, embeddings, **kw):
         call_count["n"] += 1
 
-    monkeypatch.setattr(coll, "upsert", spy_upsert)
+    monkeypatch.setattr(coll, "add", spy_add)
 
     chunks = _make_n_chunks(10)
     embs = [_embed(c.text) for c in chunks]
@@ -413,8 +416,8 @@ def test_chroma_add_chunks_single_batch_when_under_threshold(tmp_path, monkeypat
     assert call_count["n"] == 1
 
 
-def test_chroma_add_chunks_upsert_failure_raises_with_batch_range(tmp_path, monkeypatch):
-    """If coll.upsert() raises, add_chunks surfaces a useful error
+def test_chroma_add_chunks_add_failure_raises_with_batch_range(tmp_path, monkeypatch):
+    """If coll.add() raises, add_chunks surfaces a useful error
     identifying which batch failed so a caller can retry just that
     slice instead of re-ingesting the whole file."""
     from src.backends.chroma import ChromaBackend
@@ -424,7 +427,7 @@ def test_chroma_add_chunks_upsert_failure_raises_with_batch_range(tmp_path, monk
     def boom(**kw):
         raise RuntimeError("simulated native crash")
 
-    monkeypatch.setattr(coll, "upsert", boom)
+    monkeypatch.setattr(coll, "add", boom)
     monkeypatch.setenv("DUCKBOT_CHROMA_UPSERT_BATCH", "10")
 
     chunks = _make_n_chunks(25)
@@ -435,7 +438,8 @@ def test_chroma_add_chunks_upsert_failure_raises_with_batch_range(tmp_path, monk
 
 def test_chroma_add_chunks_preserves_idempotency_across_batches(tmp_path):
     """Re-ingesting the same chunks (same ids) must not duplicate or
-    segfault — content-hash chunk_ids + upsert semantics guarantee this."""
+    segfault — content-hash chunk_ids + delete-then-add semantics
+    guarantee this."""
     from src.backends.chroma import ChromaBackend
     backend = ChromaBackend(persist_dir=tmp_path / "chroma")
     chunks = _make_n_chunks(50)
@@ -445,7 +449,7 @@ def test_chroma_add_chunks_preserves_idempotency_across_batches(tmp_path):
     n1 = backend.add_chunks(chunks, embs, tier="semantic")
     assert n1 == 50
 
-    # Second pass — same ids, must upsert in place, no duplicates
+    # Second pass — same ids, must replace in place, no duplicates
     n2 = backend.add_chunks(chunks, embs, tier="semantic")
     assert n2 == 50
 

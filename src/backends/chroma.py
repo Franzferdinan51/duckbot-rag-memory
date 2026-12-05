@@ -13,6 +13,7 @@ MIT (chromadb is Apache-2.0; this wrapper is DuckBot brain, MIT).
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import time
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .base import BackendStats, TierStats, VectorBackend, VectorHit
+
+logger = logging.getLogger(__name__)
 
 
 # Coercion helper (kept identical to src/store.py._coerce_chroma).
@@ -130,6 +133,9 @@ class ChromaBackend(VectorBackend):
                     "embedding_provider": embedding_provider_name,
                 },
             )
+        # v0.19.2: surface a stalled embeddings_queue at startup instead
+        # of discovering it a week later via 420s timeouts (ISSUES #10).
+        self._check_queue_health()
 
     # ---- Identity ----------------------------------------------------------
 
@@ -231,17 +237,45 @@ class ChromaBackend(VectorBackend):
                 m.update(metadata_override[i])
             metadatas_all.append({k: _coerce(v) for k, v in m.items()})
 
-        # v0.15.1: batch the upsert. A single coll.upsert() with hundreds
-        # of vectors segfaults ChromaDB's hnswlib/sqlite3 bindings on
+        # v0.19.2: dedupe ids within the call (last occurrence wins,
+        # matching upsert semantics) — coll.add() requires unique ids.
+        if len(set(ids_all)) != len(ids_all):
+            last_idx: dict[str, int] = {}
+            for i, cid in enumerate(ids_all):
+                last_idx[cid] = i
+            keep = sorted(last_idx.values())
+            ids_all = [ids_all[i] for i in keep]
+            documents_all = [documents_all[i] for i in keep]
+            metadatas_all = [metadatas_all[i] for i in keep]
+            embeddings = [embeddings[i] for i in keep]
+            chunks = [chunks[i] for i in keep]
+
+        # v0.15.1: batch the write. A single call with hundreds of
+        # vectors segfaults ChromaDB's hnswlib/sqlite3 bindings on
         # macOS (verified on a 696-line MEMORY.md). 32 per call matches
         # the LM Studio embedder batch size and keeps each native call
         # under the allocation threshold that triggers the segfault.
         added = 0
         for start in range(0, len(chunks), batch_size):
             end = min(start + batch_size, len(chunks))
+            batch_ids = ids_all[start:end]
             try:
-                coll.upsert(
-                    ids=ids_all[start:end],
+                # v0.19.2: delete-then-add instead of coll.upsert().
+                # An upsert of an already-indexed chunk writes an
+                # embeddings_queue row whose replay deadlocks hnswlib
+                # (ISSUES.md #9): the in-place update's addPoint search
+                # reaches the element's own previous version and
+                # self-locks its non-recursive mutex. A delete followed
+                # by a fresh add replays safely — the delete removes the
+                # old element before the add inserts the new one. This
+                # is the durable fix for the queue poisoning that wedged
+                # the brain twice (2026-12-02 and 2026-12-05).
+                existing = coll.get(ids=batch_ids, include=[])
+                existing_ids = list((existing or {}).get("ids") or [])
+                if existing_ids:
+                    coll.delete(ids=existing_ids)
+                coll.add(
+                    ids=batch_ids,
                     embeddings=embeddings[start:end],
                     documents=documents_all[start:end],
                     metadatas=metadatas_all[start:end],
@@ -249,10 +283,9 @@ class ChromaBackend(VectorBackend):
                 added += end - start
             except Exception as exc:
                 # Surface which batch failed so a caller can retry just
-                # that slice instead of the whole ingest. The next batch
-                # still attempts — partial-success > total-fail.
+                # that slice instead of the whole ingest.
                 raise RuntimeError(
-                    f"chroma upsert failed for tier={tier} batch={start}..{end} "
+                    f"chroma add failed for tier={tier} batch={start}..{end} "
                     f"(of {len(chunks)} chunks, batch_size={batch_size}): {exc}"
                 ) from exc
 
@@ -397,8 +430,82 @@ class ChromaBackend(VectorBackend):
             tiers=tier_stats,
             last_ingest_ts=last_ingest_ts,
             last_query_ts=float(getattr(self, "_last_query_ts", 0.0) or 0.0),
-            extra={"persist_dir": str(self._persist_dir)},
+            extra={
+                "persist_dir": str(self._persist_dir),
+                "queue_depth": self.queue_health().get("depth"),
+            },
         )
+
+    # ---- Queue health (v0.19.2) ------------------------------------------
+
+    def queue_health(self) -> dict[str, Any]:
+        """Depth + oldest-row age of chroma's embeddings_queue.
+
+        Chroma consumes queue rows as segments load; a row whose replay
+        deadlocks (ISSUES.md #9) blocks consumption of every later row,
+        so depth grows silently while the brain wedges. Read directly
+        from sqlite — best-effort, never raises.
+        """
+        out: dict[str, Any] = {"depth": None, "oldest_age_s": None}
+        db = Path(self._persist_dir) / "chroma.sqlite3"
+        try:
+            import sqlite3
+            from datetime import datetime, timezone
+
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)
+            try:
+                row = conn.execute(
+                    "SELECT COUNT(*), MIN(created_at) FROM embeddings_queue"
+                ).fetchone()
+            finally:
+                conn.close()
+            if row:
+                out["depth"] = int(row[0] or 0)
+                if row[1]:
+                    oldest = datetime.strptime(
+                        str(row[1]), "%Y-%m-%d %H:%M:%S"
+                    ).replace(tzinfo=timezone.utc)
+                    out["oldest_age_s"] = max(
+                        0.0,
+                        (datetime.now(timezone.utc) - oldest).total_seconds(),
+                    )
+        except Exception:
+            pass
+        return out
+
+    def _check_queue_health(self) -> None:
+        """Log loudly at startup when the write queue is backlogged.
+
+        Thresholds: DUCKBOT_QUEUE_WARN (default 200) → WARNING;
+        DUCKBOT_QUEUE_MAX (default 1000) → ERROR. The 2026-12-05
+        incident reached 1,421 rows over 7 days with no signal until
+        Hermes' calls started timing out at 420s.
+        """
+        depth = self.queue_health().get("depth")
+        if depth is None:
+            return
+        try:
+            warn = int(os.environ.get("DUCKBOT_QUEUE_WARN", "200"))
+        except (TypeError, ValueError):
+            warn = 200
+        try:
+            limit = int(os.environ.get("DUCKBOT_QUEUE_MAX", "1000"))
+        except (TypeError, ValueError):
+            limit = 1000
+        if depth > limit:
+            logger.error(
+                "chroma embeddings_queue backlog: %d rows unconsumed "
+                "(limit %d) — queue replay may wedge fresh workers; "
+                "see ISSUES.md #9/#10. Run scripts/queue-check.py.",
+                depth, limit,
+            )
+        elif depth > warn:
+            logger.warning(
+                "chroma embeddings_queue backlog: %d rows unconsumed "
+                "(warn threshold %d) — consumption is lagging; "
+                "see ISSUES.md #9/#10.",
+                depth, warn,
+            )
 
     def mark_ingested(self) -> None:
         """Record the last-ingest timestamp in-memory. stats() reads from

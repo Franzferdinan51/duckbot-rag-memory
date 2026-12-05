@@ -898,7 +898,7 @@ def cmd_compact(args: argparse.Namespace) -> int:
         id_counts = Counter(ids)
         dup_ids = [cid for cid, c in id_counts.items() if c > 1]
         if dup_ids:
-            # Re-upsert the kept version, which will replace the dupes
+            # Rewrite the kept version (delete-then-add), replacing dupes
             keep_ids = list(by_id.keys())
             print(f"  [{tier_name}] {len(ids)} chunks, {len(dup_ids)} duplicate ids, keeping {len(keep_ids)}")
             # The easiest dedupe: re-upsert the latest copy of each id
@@ -917,7 +917,11 @@ def cmd_compact(args: argparse.Namespace) -> int:
             batch_size = max(1, min(batch_size, len(keep_ids)))
             for start in range(0, len(kr_ids), batch_size):
                 end = min(start + batch_size, len(kr_ids))
-                coll.upsert(
+                # v0.19.2: delete-then-add, never upsert — an upsert of
+                # an already-indexed id writes a queue row whose replay
+                # can deadlock hnswlib (ISSUES.md #9/#10).
+                coll.delete(ids=kr_ids[start:end])
+                coll.add(
                     ids=kr_ids[start:end],
                     documents=kr_docs[start:end],
                     embeddings=kr_embs[start:end],
