@@ -64,4 +64,32 @@ fi
 # stays on the JSON-RPC channel (Hermes reads it line-by-line) — DO NOT
 # redirect stdout or the MCP protocol breaks.
 mkdir -p "$REPO_ROOT/data"
+# v0.20.0: prefer the resident brain daemon — the single owner of
+# the chroma store (ISSUES #14). When its socket is up, this launcher
+# is just a stdio<->socket pump; no new server process (and no new
+# store handle) is created per connection. If the daemon is down,
+# try to start it via the user unit; only if that fails do we fall
+# back to the legacy direct server, loudly, because multi-writer is
+# the bug class the daemon exists to remove.
+if [ -S "$REPO_ROOT/data/brain.sock" ]; then
+    exec "$PYTHON_BIN" -m src.brain_daemon --pump mcp 2>>"$REPO_ROOT/data/mcp.log"
+fi
+# Hosts that keep no local store (DUCKBOT_BRAIN_DAEMON_SSH set, e.g.
+# the Mac checkout's .env) bridge to the daemon host instead of ever
+# falling back to a local direct server.
+if [ -n "${DUCKBOT_BRAIN_DAEMON_SSH:-}" ]; then
+    exec ssh -o BatchMode=yes -o ServerAliveInterval=30 \
+        "$DUCKBOT_BRAIN_DAEMON_SSH" \
+        "cd ${DUCKBOT_BRAIN_REMOTE_DIR:-~/duckbot-rag-memory} && exec .venv/bin/python -m src.brain_daemon --pump mcp"
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user start duckbot-brain-daemon.service 2>/dev/null || true
+    for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        if [ -S "$REPO_ROOT/data/brain.sock" ]; then
+            exec "$PYTHON_BIN" -m src.brain_daemon --pump mcp 2>>"$REPO_ROOT/data/mcp.log"
+        fi
+        sleep 1
+    done
+fi
+echo "duckbot-memory-mcp: WARNING brain daemon unavailable; falling back to a direct server process (multi-writer risk, ISSUES #14)" >&2
 exec "$PYTHON_BIN" -m src.mcp_server "$@" 2>>"$REPO_ROOT/data/mcp.log"

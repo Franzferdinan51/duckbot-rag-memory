@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.20.0 — Single-writer daemon; split-brain merged (2026-12-05)
+
+### Fixed
+
+- **Writes applied unreliably; two divergent stores (ISSUES.md
+  #14).** Hermes' independent verification caught what the v0.19.3
+  acceptance missed: under concurrent openers, chroma's queue
+  consumption only intermittently applied writes to the vector
+  segments, so fresh sessions could not recall what earlier
+  sessions had stored. Worse, the Hermes plugin's worker had been
+  opening a Mac-local copy of the store since the brain moved to
+  Robin in November — a month of split-brain divergence
+  (248 Mac-only chunks).
+
+### Added
+
+- **`src/brain_daemon.py`** — a resident daemon (systemd user
+  service `duckbot-brain-daemon`, unit in `deploy/systemd/`) that
+  owns the canonical store through exactly one MCP server child
+  and serves both client protocols over unix sockets: MCP on
+  `data/brain.sock`, the worker protocol on `data/brain-worker.sock`
+  (translated to MCP tool calls against the same child). The child
+  is supervised and respawned without dropping client sessions.
+- **Bridge modes.** `scripts/duckbot-memory-mcp.sh` pumps stdio to
+  the daemon when its socket exists (and can start the service);
+  with `DUCKBOT_BRAIN_DAEMON_SSH` set, the launcher and
+  `src/brain_worker.py` bridge over ssh to Robin's daemon and open
+  no local store.
+- **Migration tools.** `scripts/mac_store_export.py` (text-only
+  export from a store whose vector segments are unreadable) and
+  `scripts/import_chunks.py` (id-preserving import that re-embeds
+  only the chunks the target is missing, with the pinned
+  embedder).
+- `tests/test_brain_daemon.py` — proxy roundtrip, concurrent
+  same-id sessions, worker-protocol translation.
+
+### Changed
+
+- The Mac-local store is retired (`data/chroma-retired-2026-12-05`,
+  frozen backup); its 248 unique chunks were merged into Robin's
+  canonical store: 29,259 → 29,507 chunks, graph backfilled to
+  4,065 entities. Batch jobs that open the store directly now stop
+  the daemon first and restart it on exit.
+
+### Verified
+
+- Full rehearsal on a copy of the live store (cross-protocol
+  write/recall, concurrent sessions, restart persistence, exact
+  counts), then production acceptance through the real launcher
+  before and after the merge: write → fresh-session recall →
+  forget → count exact (29,259, then 29,507).
+
 ## v0.19.3 — Write-log seq desync: writes silently discarded after queue clear (2026-12-05)
 
 ### Fixed

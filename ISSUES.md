@@ -368,3 +368,74 @@ yet identified — job logs need an authenticated session, and the
 local environment differs from CI (live LM Studio endpoint and the
 production store are present). Next step: reproduce in a clean
 environment with no embedder reachable and compare the failures.
+
+## 14. Split-brain: two live stores, queue applied unreliably under concurrent openers (FIXED, 2026-12-05)
+
+The v0.19.3 acceptance passed, but Hermes' independent verification
+the same afternoon proved the brain still broken from its side: a
+marker it wrote returned `stored: true` and recalled in-session, yet
+a fresh session could not recall it, and the chunk existed only as
+`embeddings_queue` rows. Juno's re-check confirmed the core finding:
+848 queue rows sat undrained on Robin while segment `max_seq_id`
+offsets disagreed with each other — v0.19.3 had stopped the silent
+purge (writes were durable in the queue), but the apply step
+(queue → searchable segments) only worked intermittently.
+
+**Root cause, two layers.**
+
+1. **Concurrent openers.** Chroma 0.5.23's queue consumption is not
+   reliable when many processes open the same store: every MCP
+   session, worker, sync job and probe was its own opener, and the
+   vector segments chronically lagged the metadata segments —
+   metadata reads (counts, verbatim get) saw new writes while
+   semantic recall did not.
+2. **Split-brain.** When the brain moved to Robin (2026-11-04), the
+   Hermes memory-provider plugin on the Mac was never re-pointed:
+   its bridge worker kept opening a Mac-local copy of the store.
+   The two stores shared segment UUIDs (one was a copy of the
+   other) but diverged for a month: 29,209 chunk ids in common,
+   248 Mac-only, 50 Robin-only. Hermes' provider reads/writes went
+   to the Mac copy; its MCP tools went to Robin. The Mac copy's
+   HNSW vector segments were corrupt by the end
+   (`IndexError` in `local_persistent_hnsw.get_vectors` on any
+   embeddings read) — the metadata segment stayed readable.
+
+**Fix (v0.20.0): single-writer daemon.** `src/brain_daemon.py` is a
+resident process (systemd user service `duckbot-brain-daemon`) that
+spawns exactly ONE `src.mcp_server` child as the store's only
+opener. MCP clients reach it through `scripts/duckbot-memory-mcp.sh`,
+which pumps stdio to the daemon's unix socket (`data/brain.sock`);
+worker-protocol clients (the Hermes plugin bridge) reach the same
+child over `data/brain-worker.sock`, with the daemon translating
+worker ops to MCP tool calls. Off-Robin, the launcher and
+`src/brain_worker.py` bridge over ssh to Robin's daemon
+(`DUCKBOT_BRAIN_DAEMON_SSH` in the Mac checkout's `.env`) and open
+no local store. Batch jobs that must open the store directly
+(sync/nightly/decay/fsrs/backup wrappers) stop the daemon first and
+restart it on exit.
+
+**Merge.** The Mac store was exported text-only
+(`scripts/mac_store_export.py` — documents + metadatas via the
+metadata segment; its vector segments were unreadable) and imported
+into Robin (`scripts/import_chunks.py`), re-embedding the 248
+Mac-only chunks with the pinned nomic embedder, ids and metadata
+preserved: 218 episodic + 21 procedural + 9 semantic. Canonical
+store: 29,259 → 29,507 chunks; graph backfilled (+86 entities,
+4,065 total). The Mac store is retired in place as
+`data/chroma-retired-2026-12-05`, a frozen backup. Pre-merge Robin
+backup: `data/chroma-pre-v020-20261205`.
+
+**Verified.** Rehearsed end-to-end on a full copy of the live store
+(write → fresh-session recall across both protocols, concurrent
+sessions, daemon restart persistence, exact counts), then in
+production through the real launcher: baseline 29,259 → test write →
+fresh-session recall → forget → exactly 29,259; post-merge the same
+cycle at 29,507. Hermes verifies from its side (gateway restart +
+in-app cross-chat marker test) as the final acceptance.
+
+**Standing rules.** The brain has ONE canonical store (Robin) and
+ONE opener (the daemon). Never run a second process against the
+store while the daemon is up; never re-point a client at a local
+copy. The queue rows still in the table are inert history under
+single ownership — and the #11 rule stands: never delete queue rows
+without re-aligning `max_seq_id`.

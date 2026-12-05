@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import traceback
 from pathlib import Path
 from typing import Any, Optional
@@ -112,7 +113,69 @@ def _handle(op: str, args: dict) -> Any:
     raise ValueError(f"unknown op: {op}")
 
 
+def _bridge_main() -> int:
+    """v0.20.0 bridge mode: relay this worker's stdio to the brain
+    daemon on Robin over ssh instead of opening a local store.
+
+    Active only when DUCKBOT_BRAIN_DAEMON_SSH is set (the Mac
+    checkout's .env sets it; Robin's does not) and no explicit
+    DUCKBOT_BRAIN_DATA_DIR test override is present. The plugin
+    spawns this module exactly as before — the store simply lives
+    behind the daemon now, so the Mac keeps no divergent copy
+    (ISSUES #14).
+    """
+    import subprocess
+    host = os.environ["DUCKBOT_BRAIN_DAEMON_SSH"]
+    remote_dir = os.environ.get("DUCKBOT_BRAIN_REMOTE_DIR",
+                                "~/duckbot-rag-memory")
+    remote_cmd = (f"cd {remote_dir} && exec .venv/bin/python "
+                  f"-m src.brain_daemon --pump worker")
+    proc = subprocess.Popen(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30",
+         host, remote_cmd],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=sys.stderr, text=True, bufsize=1,
+    )
+    print(f"[brain-worker] bridge mode -> {host} (daemon)",
+          file=sys.stderr, flush=True)
+
+    def _pump_out() -> None:
+        try:
+            for line in proc.stdout:  # type: ignore[union-attr]
+                sys.stdout.write(line)
+                sys.stdout.flush()
+        except Exception:  # noqa: BLE001
+            pass
+
+    threading.Thread(target=_pump_out, daemon=True).start()
+    try:
+        for line in sys.stdin:
+            try:
+                proc.stdin.write(line)  # type: ignore[union-attr]
+                proc.stdin.flush()  # type: ignore[union-attr]
+            except (BrokenPipeError, OSError):
+                return 1
+            try:
+                if json.loads(line).get("op") == "shutdown":
+                    break
+            except Exception:  # noqa: BLE001
+                pass
+    finally:
+        try:
+            proc.stdin.close()  # type: ignore[union-attr]
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        return proc.wait(timeout=5)
+    except Exception:  # noqa: BLE001
+        proc.terminate()
+        return 0
+
+
 def main() -> int:
+    if os.environ.get("DUCKBOT_BRAIN_DAEMON_SSH") \
+            and not os.environ.get("DUCKBOT_BRAIN_DATA_DIR"):
+        return _bridge_main()
     print("[brain-worker] ready", file=sys.stderr, flush=True)
     for line in sys.stdin:
         line = line.strip()

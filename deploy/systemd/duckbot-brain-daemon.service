@@ -1,0 +1,15 @@
+[Unit]
+Description=DuckBot brain daemon (single owner of the chroma store, ISSUES #14)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/duckets/duckbot-rag-memory
+Environment=DUCKBOT_EMBEDDING=lmstudio
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/duckets/duckbot-rag-memory/.venv/bin/python -m src.brain_daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
