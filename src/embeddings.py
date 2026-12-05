@@ -21,7 +21,12 @@ Three providers, switchable via DUCKBOT_EMBEDDING env var:
              nvidia/nemotron-3-embed-1b model
 
 LM Studio is preferred for self-hosted / privacy-first operation.
-The fallback chain is: DUCKBOT_EMBEDDING env > auto-detect LM Studio > MiniMax > OpenAI.
+The selection chain is: DUCKBOT_EMBEDDING env > auto-detect LM Studio > OpenAI.
+An explicit DUCKBOT_EMBEDDING pin is fail-closed (v0.19.2): if the pinned
+provider is unreachable, selection raises EmbeddingError instead of silently
+landing on a different provider — a silent swap changes the embedding
+dimension and poisons ingest against a fixed-dimension collection (the
+2026-12-05 queue incident: 384-dim local vectors against a 768-dim store).
 """
 
 from __future__ import annotations
@@ -34,7 +39,11 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Protocol
 
+import logging
+
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -840,6 +849,19 @@ class MiniMaxEmbeddings:
         return (await self.embed([text], timeout_ms=timeout_ms))[0]
 
 
+async def _try_ensure_loaded(provider: "LMStudioEmbeddings") -> None:
+    """Best-effort REST self-load of the embed model. The real
+    LMStudioEmbeddings._ensure_loaded never raises; this guard keeps
+    provider selection robust for stand-ins and future providers."""
+    fn = getattr(provider, "_ensure_loaded", None)
+    if fn is None:
+        return
+    try:
+        await fn()
+    except Exception:
+        pass
+
+
 async def _lmstudio_selfheal(provider: "LMStudioEmbeddings") -> bool:
     """Load the configured embed model in LM Studio if it isn't loaded.
 
@@ -877,8 +899,12 @@ async def auto_detect_provider(prefer: str | None = None) -> EmbeddingProvider:
       3. LM Studio reachable → LMStudioEmbeddings (DEFAULT)
       4. (MiniMax removed from auto-detect 2026-11-26 — explicit DUCKBOT_EMBEDDING=minimax only)
       5. OPENAI_API_KEY set → OpenAI (alt fallback)
-      6. sentence-transformers installed → LocalEmbeddings
+      6. sentence-transformers → LocalEmbeddings ONLY if
+         DUCKBOT_ALLOW_LOCAL_FALLBACK=1 (v0.19.2: dimension safety)
       7. None available → raises EmbeddingError
+
+    An explicit DUCKBOT_EMBEDDING=lmstudio pin never reaches this chain:
+    it resolves, self-heals once, and otherwise raises (fail closed).
     """
     explicit = os.environ.get("DUCKBOT_EMBEDDING", "").lower().strip()
     if explicit == "openai":
@@ -891,10 +917,33 @@ async def auto_detect_provider(prefer: str | None = None) -> EmbeddingProvider:
         provider = LMStudioEmbeddings()
         if await provider._resolve_dim():
             return provider
-        # LM Studio embedding endpoint is down/unavailable — fall back to
-        # the same chain used by auto-detect rather than hard-failing when
-        # the user explicitly requested lmstudio.
-        target = "lmstudio"  # triggers the full fallback chain below
+        # Model present but unloaded (LM Studio idle TTL): ask LM Studio
+        # to load it over REST (works on Robin; the `lms` CLI self-heal
+        # below only exists on the Mac), then re-test.
+        await _try_ensure_loaded(provider)
+        if await provider._resolve_dim():
+            return provider
+        if await _lmstudio_selfheal(provider) and await provider._resolve_dim():
+            return provider
+        # v0.19.2: FAIL CLOSED. DUCKBOT_EMBEDDING=lmstudio is an explicit
+        # pin (the launchers set it because the store is a fixed-dimension
+        # nomic collection). Falling through to the auto-detect chain used
+        # to land on the 384-dim local provider, whose vectors chroma
+        # rejects against the 768-dim collection — ingest then failed
+        # under the write lock and piled into the queue (2026-12-05).
+        # A loud EmbeddingError beats a silently wrong embedder.
+        logger.error(
+            "DUCKBOT_EMBEDDING=lmstudio is pinned but the LM Studio "
+            "embedder is unreachable at %s (model %s) — refusing to fall "
+            "back to a different provider. Fix LM Studio / the tunnel, "
+            "or unset DUCKBOT_EMBEDDING to use auto-detect.",
+            provider.base_url, provider.model,
+        )
+        raise EmbeddingError(
+            "DUCKBOT_EMBEDDING=lmstudio pinned but LM Studio embedder "
+            f"unreachable at {provider.base_url} (model {provider.model}); "
+            "refusing to fall back to a mismatched provider"
+        )
     elif explicit == "local":
         return LocalEmbeddings()
     else:
@@ -934,6 +983,9 @@ async def auto_detect_provider(prefer: str | None = None) -> EmbeddingProvider:
                 if await provider._resolve_dim():
                     return provider
                 # Server up but model not loaded — self-heal once, re-test.
+                await _try_ensure_loaded(provider)
+                if await provider._resolve_dim():
+                    return provider
                 if await _lmstudio_selfheal(provider) and await provider._resolve_dim():
                     return provider
                 continue
@@ -942,12 +994,23 @@ async def auto_detect_provider(prefer: str | None = None) -> EmbeddingProvider:
             last_exc = e
             continue
 
-    # Try local sentence-transformers
-    try:
-        import sentence_transformers  # noqa: F401
-        return LocalEmbeddings()
-    except ImportError:
-        pass
+    # Last resort: local sentence-transformers (384-dim bge-small). This
+    # is a DIFFERENT dimension from the LM Studio nomic store (768), so
+    # silently landing here corrupts ingest against an existing
+    # collection. v0.19.2: only allowed when the operator explicitly
+    # opts in with DUCKBOT_ALLOW_LOCAL_FALLBACK=1 (e.g. a fresh,
+    # local-only brain). Otherwise fail closed and loud.
+    if os.environ.get("DUCKBOT_ALLOW_LOCAL_FALLBACK", "").strip() == "1":
+        try:
+            import sentence_transformers  # noqa: F401
+            logger.warning(
+                "No configured embedding provider available; using the "
+                "384-dim local fallback (DUCKBOT_ALLOW_LOCAL_FALLBACK=1). "
+                "Vectors will NOT match a 768-dim LM Studio collection."
+            )
+            return LocalEmbeddings()
+        except ImportError:
+            pass
 
     raise EmbeddingError(
         f"No embedding provider available. Last error: {last_exc}"
