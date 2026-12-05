@@ -446,7 +446,13 @@ class ChromaBackend(VectorBackend):
         so depth grows silently while the brain wedges. Read directly
         from sqlite — best-effort, never raises.
         """
-        out: dict[str, Any] = {"depth": None, "oldest_age_s": None}
+        out: dict[str, Any] = {
+            "depth": None,
+            "oldest_age_s": None,
+            "queue_max_seq": None,
+            "max_segment_offset": None,
+            "seq_desync": None,
+        }
         db = Path(self._persist_dir) / "chroma.sqlite3"
         try:
             import sqlite3
@@ -457,6 +463,41 @@ class ChromaBackend(VectorBackend):
                 row = conn.execute(
                     "SELECT COUNT(*), MIN(created_at) FROM embeddings_queue"
                 ).fetchone()
+                # v0.19.3: seq-alignment (ISSUES.md #11). Chroma assigns
+                # queue seq_ids from the table rowid, so emptying the
+                # queue restarts seq at 1 while segment offsets in
+                # max_seq_id stay high — every later write is then
+                # discarded as already-consumed. Detect that desync:
+                # next write seq (queue max + 1) must exceed every
+                # segment offset.
+                seq_row = conn.execute(
+                    "SELECT MAX(seq_id) FROM embeddings_queue"
+                ).fetchone()
+                out["queue_max_seq"] = (
+                    int(seq_row[0])
+                    if seq_row and seq_row[0] is not None
+                    else 0
+                )
+                try:
+                    off_rows = conn.execute(
+                        "SELECT seq_id FROM max_seq_id"
+                    ).fetchall()
+                    offsets = []
+                    for (blob,) in off_rows:
+                        if isinstance(blob, (bytes, bytearray)):
+                            offsets.append(int.from_bytes(blob, "big"))
+                        elif blob is not None:
+                            offsets.append(int(blob))
+                    out["max_segment_offset"] = (
+                        max(offsets) if offsets else 0
+                    )
+                except Exception:
+                    out["max_segment_offset"] = None
+                _qmax = out.get("queue_max_seq") or 0
+                _moff = out.get("max_segment_offset")
+                out["seq_desync"] = bool(
+                    _moff is not None and _moff > 0 and _moff >= _qmax + 1
+                )
             finally:
                 conn.close()
             if row:
@@ -481,9 +522,20 @@ class ChromaBackend(VectorBackend):
         incident reached 1,421 rows over 7 days with no signal until
         Hermes' calls started timing out at 420s.
         """
-        depth = self.queue_health().get("depth")
+        health = self.queue_health()
+        depth = health.get("depth")
         if depth is None:
             return
+        if health.get("seq_desync"):
+            logger.error(
+                "chroma write-log DESYNC: max segment offset %s is at "
+                "or ahead of the next queue seq %s — new writes will "
+                "be silently discarded as already-consumed. Do NOT "
+                "clear embeddings_queue without re-aligning "
+                "max_seq_id; see ISSUES.md #11.",
+                health.get("max_segment_offset"),
+                (health.get("queue_max_seq") or 0) + 1,
+            )
         try:
             warn = int(os.environ.get("DUCKBOT_QUEUE_WARN", "200"))
         except (TypeError, ValueError):

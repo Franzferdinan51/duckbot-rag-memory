@@ -38,6 +38,16 @@ def main() -> int:
             depth, oldest = conn.execute(
                 "SELECT COUNT(*), MIN(created_at) FROM embeddings_queue"
             ).fetchone()
+            qmax = conn.execute(
+                "SELECT MAX(seq_id) FROM embeddings_queue"
+            ).fetchone()[0]
+            offsets = []
+            for (blob,) in conn.execute("SELECT seq_id FROM max_seq_id"):
+                if isinstance(blob, (bytes, bytearray)):
+                    offsets.append(int.from_bytes(blob, "big"))
+                elif blob is not None:
+                    offsets.append(int(blob))
+            max_off = max(offsets) if offsets else 0
         finally:
             conn.close()
     except sqlite3.Error as e:
@@ -51,11 +61,23 @@ def main() -> int:
         )
         age = f", oldest row {max(0.0, (datetime.now(timezone.utc) - ts).total_seconds()):.0f}s old"
     print(f"queue-check: embeddings_queue depth={depth} (limit {limit}){age}")
+    # v0.19.3: seq desync (ISSUES.md #11) — segment offsets at or ahead
+    # of the next write seq means writes are silently discarded.
+    if max_off > 0 and max_off >= (qmax or 0) + 1:
+        print(
+            f"queue-check: SEQ DESYNC — max segment offset {max_off} >= "
+            f"next write seq {(qmax or 0) + 1}: new writes are being "
+            "silently discarded. See ISSUES.md #11 — do NOT clear the "
+            "queue; re-align max_seq_id / plant sentinel rows instead."
+        )
+        return 1
     if depth > limit:
         print(
             "queue-check: WEDGED — consumption is stalled. See ISSUES.md "
             "#9/#10: back up data/chroma/chroma.sqlite3, then clear "
-            "embeddings_queue; do not keep ingesting into a wedged queue.",
+            "embeddings_queue AND re-align segment max_seq_id "
+            "(ISSUES.md #11 — clearing alone desyncs the write log); "
+            "do not keep ingesting into a wedged queue.",
         )
         return 1
     return 0

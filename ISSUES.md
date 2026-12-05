@@ -263,3 +263,69 @@ only the `superseded_filtered` counter assertion misses because the
 chunk never reaches the filter stage. These tests also write junk
 chunks into the production brain on every run. Making them use an
 isolated store is the proper fix — left open deliberately.
+
+## 11. Write-log seq desync — writes silently discarded after queue clear (FIXED in v0.19.3, 2026-12-05)
+
+**Symptom.** `brain_remember` returns `stored: true` with a chunk_id, but
+the chunk is in no table of the store and is not recallable from any
+other process; `forget` reports success and the chunk remains. Reads of
+existing data are completely unaffected, which masked the bug — the
+brain looks healthy on every read-only check.
+
+**Two-stage cause.**
+1. The #9/#10 hnsw replay deadlock left new writes stuck in
+   `embeddings_queue` (queued, never applied, never recallable).
+2. The 2026-12-05 repair cleared the queue by deleting all 1,421 rows.
+   Chroma 0.5.23's `embeddings_queue.seq_id` is a plain
+   `INTEGER PRIMARY KEY` (a SQLite rowid, no AUTOINCREMENT): on an
+   emptied table the next insert reuses seq_id 1, while the segment
+   high-water marks in `max_seq_id` sat at ~96k–110k. Segments treat a
+   record whose seq is at or below their offset as already-consumed,
+   and `purge_log` then deletes it. Every post-clear write was
+   accepted, skipped, and purged — no error at any layer, including
+   `coll.add()` itself (verified with a raw PersistentClient probe:
+   add returns, count never moves; the same code against a fresh
+   store works).
+
+**Diagnosis path (for the next incident).** Two-session MCP test
+(write in session A, recall in session B) → direct sqlite (chunk
+absent from `embeddings`, `embedding_metadata`, and the queue) →
+raw chroma probe isolating the store from all repo code → fresh-store
+control proving the install healthy → chroma source
+(`db/mixins/embeddings_queue.py`: rowid seq assignment, `_backfill`,
+`purge_log`). Note: segment offsets cannot simply be zeroed — a 0
+offset is falsy in `subscribe()`'s range validation and crashes
+segment load when the queue is empty (`_next_seq_id()` on an empty
+table). Offsets must stay positive and below the next write seq.
+
+**Repair (2026-12-05 ~14:15 ET).** Store backed up first
+(`data/chroma.sqlite3.bak-2026-12-05-seqfix`). Segment offsets
+restored to their exact pre-incident values (max 110,533, matching
+the backup's queue high-water). Four sentinel rows planted at seq
+110,534–110,537 — one DELETE of a nonexistent id per collection
+topic — so the next real write (seq 110,538) exceeds every offset,
+and the queue's rowid frontier can never collapse while a sentinel
+or any applied row remains.
+
+**Acceptance.** Raw add/get/delete round-trip moves the count and
+persists; three-session MCP test — remember in A, recall finds the
+marker in fresh session B (total 29,262), forget in fresh session C
+removes it (total 29,261); full suite 967 passed.
+
+**Data-loss accounting.** Writes attempted between the queue clear
+(~11:00 ET) and this repair (~14:15 ET) were discarded by the bug and
+are not recoverable from the store — they were never written. The jam
+rows deleted in the clear were stuck UPDATE replays of chunks whose
+originals remain in the store.
+
+**NEVER rule.** Never delete `embeddings_queue` rows manually without
+re-aligning `max_seq_id` afterwards (offsets back to at/below the
+queue's max seq, or sentinel rows planted above the max offset). Any
+manual queue surgery is followed immediately by a cross-process
+write round-trip test.
+
+**Guard (v0.19.3).** `queue_health()` now also reports
+`queue_max_seq`, `max_segment_offset`, and `seq_desync`;
+`_check_queue_health()` logs an ERROR at startup on desync, and
+`scripts/queue-check.py` exits 1 with a DESYNC line (its wedged-queue
+advice now includes the re-alignment step).
