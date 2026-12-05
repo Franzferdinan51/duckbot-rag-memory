@@ -37,7 +37,7 @@ def test_env_loader_is_shared_and_idempotent():
 
 
 def test_brain_worker_loads_repo_dotenv():
-    src = (REPO / "src" / "brain_worker.py").read_text()
+    src = (REPO / "src" / "brain_worker.py").read_text(encoding="utf-8")
     assert "load_repo_dotenv" in src
     # and it happens before the Brain machinery is imported/used
     assert src.index("load_repo_dotenv()") < src.index("_get_brain")
@@ -50,7 +50,7 @@ def test_backfill_state_roundtrip(tmp_path, monkeypatch):
     assert mod._load_state() == set()
     mod._save_state({"b", "a"})
     assert mod._load_state() == {"a", "b"}
-    assert json.loads(state.read_text())["done_ids"] == ["a", "b"]
+    assert json.loads(state.read_text(encoding="utf-8"))["done_ids"] == ["a", "b"]
 
 
 def test_backfill_feeds_graph_from_store(tmp_path, monkeypatch):
@@ -88,13 +88,13 @@ def test_backfill_feeds_graph_from_store(tmp_path, monkeypatch):
 
 
 def test_wrappers_encode_current_rules():
-    sync = (REPO / "scripts" / "brain-sync-wrapper.sh").read_text()
+    sync = (REPO / "scripts" / "brain-sync-wrapper.sh").read_text(encoding="utf-8")
     assert "--target hermes" in sync
     assert "--target both" not in sync
-    nightly = (REPO / "scripts" / "duckbot-nightly-brain.sh").read_text()
+    nightly = (REPO / "scripts" / "duckbot-nightly-brain.sh").read_text(encoding="utf-8")
     assert "backfill_graph.py" in nightly
-    backup = (REPO / "scripts" / "brain-backup-wrapper.sh").read_text()
+    backup = (REPO / "scripts" / "brain-backup-wrapper.sh").read_text(encoding="utf-8")
     assert "backup-brain.sh" in backup
     assert "RC=$?" in backup  # exit code captured immediately, never masked
-    bb = (REPO / "scripts" / "backup-brain.sh").read_text()
+    bb = (REPO / "scripts" / "backup-brain.sh").read_text(encoding="utf-8")
     assert "mktemp -t brain-backup" not in bb  # BSD-only syntax; GNU rejects it

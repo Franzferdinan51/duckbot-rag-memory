@@ -888,7 +888,15 @@ async def _lmstudio_selfheal(provider: "LMStudioEmbeddings") -> bool:
             stdout=_asyncio.subprocess.DEVNULL,
             stderr=_asyncio.subprocess.DEVNULL,
         )
-        await proc.wait()
+        try:
+            await _asyncio.wait_for(proc.wait(), timeout=30)
+        except _asyncio.TimeoutError:
+            # `lms load` can hang indefinitely (interactive picker on
+            # ambiguous names, unresponsive server). A hung self-heal
+            # must not wedge provider selection for every caller
+            # (ISSUES #13: this froze a Windows test run solid).
+            proc.kill()
+            return False
         return proc.returncode == 0
     except Exception:
         return False

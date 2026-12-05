@@ -20,7 +20,7 @@ DUCK_MEMORY = REPO_ROOT / "duck-memory"
 def test_duck_memory_launcher_sets_pythonpath():
     """The shell launcher must export PYTHONPATH pointing at the repo
     root so `import src.cli` works regardless of the caller's cwd."""
-    text = DUCK_MEMORY.read_text()
+    text = DUCK_MEMORY.read_text(encoding="utf-8")
     assert "PYTHONPATH" in text, (
         "duck-memory must set PYTHONPATH so 'import src.cli' works from "
         "any cwd. Without it, running ./duck-memory from ~/ or any "
@@ -43,7 +43,7 @@ def test_duck_memory_bat_sets_pythonpath():
     bat = REPO_ROOT / "duck-memory.bat"
     if not bat.exists():
         pytest.skip("duck-memory.bat not present")
-    text = bat.read_text()
+    text = bat.read_text(encoding="utf-8")
     assert "PYTHONPATH" in text, (
         "duck-memory.bat must also set PYTHONPATH for cross-platform parity"
     )

@@ -141,7 +141,7 @@ def test_plugin_yaml_declares_hooks():
 
     yaml_path = REPO_ROOT / "src" / "plugins" / "memory" / "duckbot_brain" / "plugin.yaml"
     assert yaml_path.is_file(), f"plugin.yaml missing at {yaml_path}"
-    data = yaml.safe_load(yaml_path.read_text())
+    data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     assert data["name"] == "duckbot-brain"
     assert "version" in data and data["version"]
     hooks = data.get("hooks", []) or []
@@ -154,7 +154,7 @@ def test_bootstrap_script_mentions_memory_provider():
     plugin actually activates. Operators grep `~/.hermes/config.yaml`
     for `duckbot-brain` to confirm — this test catches accidental removal
     of that activation step."""
-    script = (REPO_ROOT / "scripts" / "hermes-bootstrap.sh").read_text()
+    script = (REPO_ROOT / "scripts" / "hermes-bootstrap.sh").read_text(encoding="utf-8")
     assert "memory.provider: duckbot-brain" in script, (
         "hermes-bootstrap.sh no longer auto-activates the plugin in "
         "config.yaml. Without this, the plugin files are installed but "
@@ -172,7 +172,7 @@ def test_bootstrap_script_is_idempotent():
     Verified by inspecting the script: it grep-checks for an existing
     `provider: duckbot-brain` line and skips the write if present.
     """
-    script = (REPO_ROOT / "scripts" / "hermes-bootstrap.sh").read_text()
+    script = (REPO_ROOT / "scripts" / "hermes-bootstrap.sh").read_text(encoding="utf-8")
     assert "already set in" in script, (
         "hermes-bootstrap.sh should detect an existing memory.provider "
         "and skip the mutation on re-run."

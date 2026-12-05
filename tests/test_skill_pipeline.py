@@ -295,7 +295,7 @@ def test_promote_candidate_writes_skill_and_marks_promoted(fake_procedural, tmp_
     # SKILL.md was written
     skill_path = Path(out["path"])
     assert skill_path.exists()
-    content = skill_path.read_text()
+    content = skill_path.read_text(encoding="utf-8")
     assert "blue-green-deploy" in content
     assert "Blue-Green Deploy" in content
 
@@ -422,7 +422,7 @@ def test_promote_candidate_strips_instruction_whitespace(fake_procedural, tmp_pa
         )
 
     assert out["slug"] == "trimmed-skill"
-    content = Path(out["path"]).read_text()
+    content = Path(out["path"]).read_text(encoding="utf-8")
     assert "step one" in content
     assert "step two" in content
 
@@ -677,7 +677,7 @@ def test_repromote_preserves_existing_slug(tmp_path, reset_singletons):
     # The file at the original path was overwritten (not duplicated)
     original_skill = skills_dir / "original-name" / "SKILL.md"
     assert original_skill.exists(), "original skill file should still exist after re-promote"
-    content = original_skill.read_text()
+    content = original_skill.read_text(encoding="utf-8")
     # The new description lands in the body
     assert "v2" in content
     # The new instructions land in the body
@@ -733,6 +733,6 @@ def test_repromote_preserves_human_readable_title(tmp_path, reset_singletons):
 
     # Slug and title both preserved from the existing skill file
     assert out["slug"] == expected_slug
-    content = (skills_dir / expected_slug / "SKILL.md").read_text()
+    content = (skills_dir / expected_slug / "SKILL.md").read_text(encoding="utf-8")
     assert f"# {title}" in content
     assert "updated description" in content

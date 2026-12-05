@@ -279,9 +279,26 @@ class TestBashWrapper:
 # Integration tests (require LM Studio reachable)
 # ---------------------------------------------------------------------------
 
+def _brain_populated() -> bool:
+    """True when the default brain store holds any chunks.
+
+    These integration tests query a populated store's real content;
+    a live embedder next to an EMPTY store (fresh clone on a dev
+    machine) fails them for the wrong reason, so the gate requires
+    both (ISSUES #13).
+    """
+    try:
+        from src.connectors.base import Brain
+
+        return Brain().stats().vector_chunks > 0
+    except Exception:
+        return False
+
+
 @pytest.mark.skipif(
-    not _lmstudio_reachable(),
-    reason="LM Studio not reachable; brain integration tests need a live embed endpoint",
+    not (_lmstudio_reachable() and _brain_populated()),
+    reason="needs a live embed endpoint AND a populated brain store; "
+    "an empty store (fresh clone) fails these for the wrong reason (ISSUES #13)",
 )
 class TestBrainIntegration:
     """End-to-end: query the brain via python -m src.cli query."""

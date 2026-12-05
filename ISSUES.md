@@ -358,7 +358,7 @@ working as designed (loud failure, no silent 384-dim fallback).
 `lms ps` on the Mac before suspecting the store — an evicted
 embedder presents as a brain outage.
 
-## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1/v0.20.2, 2026-12-05)
+## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1/v0.20.2/v0.20.3, 2026-12-05)
 
 The CI workflow (`.github/workflows/ci.yml`, pytest on Python
 3.11/3.12 x ubuntu/windows/macos) failed on every push from
@@ -421,6 +421,36 @@ the Linux repro could not see:
    its tail when startup fails (stderr was /dev/null, which is
    why the failure was a bare timeout). Reproduced and verified
    on a real Mac: 930 passed, 41 skipped, 0 failed.
+
+7. **The Windows legs then failed inside pytest itself**
+   (v0.20.3). Reproduced per-file on a real Windows machine
+   (Batman) against the v0.20.2 tree: ~70 failures in four
+   families. (a) Two genuine product bugs: `src.cli --help`
+   crashed with UnicodeEncodeError — argparse prints help to
+   a cp1252 console and the text carries non-cp1252
+   characters; the CLI now reconfigures stdio to UTF-8 at
+   entry. And `_lmstudio_selfheal` awaited `lms load` with
+   no timeout — that CLI can hang indefinitely (interactive
+   picker, unresponsive server), wedging provider selection
+   and freezing the test suite at 93%; the wait is now
+   bounded at 30 s with a kill on timeout. (b) Tests read
+   repo files with the platform-default encoding — cp1252 on
+   Windows — and died with UnicodeDecodeError on UTF-8
+   punctuation in scripts and sources; all 35 read sites in
+   the suite now pass encoding="utf-8" explicitly.
+   (c) POSIX-only tests ran on Windows: the e2e helper armed
+   `signal.SIGALRM` unconditionally, the bash secret-scan
+   tests shelled out to a bash that is not on PATH (the .ps1
+   is the Windows scanner; CI's workflow step runs the .sh
+   via Git Bash), the daemon tests waited for sockets from a
+   POSIX-only component, and exec-bit / `bash -n` assertions
+   have no Windows meaning — each is now gated to the
+   platforms it tests, in the suite's existing skip style.
+   (d) Two live-test gates keyed only on embedder
+   reachability, so on a dev machine with LM Studio up but a
+   fresh clone's empty store they ran and failed on zero
+   results; the gates now also require a populated store.
+   In CI proper (no embedder) both already skipped.
 
 ## 14. Split-brain: two live stores, queue applied unreliably under concurrent openers (FIXED, 2026-12-05)
 
@@ -492,3 +522,44 @@ store while the daemon is up; never re-point a client at a local
 copy. The queue rows still in the table are inert history under
 single ownership — and the #11 rule stands: never delete queue rows
 without re-aligning `max_seq_id`.
+
+## 15. brain-sync still stops the daemon; queue purge watermark stalled (OPEN, 2026-12-05)
+
+Two operational leftovers from the v0.20.0 cutover, found during
+Hermes' acceptance verification (which PASSED in full: stats
+29,505/4,065, a marker write committed in the applied tables in
+86 ms, fresh-session recall rank-1 — see #14):
+
+1. **The hourly brain-sync bounces the daemon.** The sync
+   wrapper stops `duckbot-brain-daemon` so it can open the
+   store as sole owner, then restarts it. The 2026-12-05 17:00
+   bounce crashed the daemon's relay pump (coredump) and left
+   Hermes' gateway holding dead transport — every native brain
+   call hung the full 420 s until the gateway itself was
+   restarted. The sync timer is DISABLED in production until
+   the sync is redesigned to work through the daemon (worker
+   protocol) instead of pausing it. General form of the
+   hazard: after Robin-side brain processes restart, a
+   long-lived client's existing connection wedges silently;
+   the remedy is a fresh connection on the client side.
+2. **The embeddings_queue never purges past seq 110,534.**
+   Measured 2026-12-05 ~17:55: 1,441 rows retained
+   (seq 110,534-112,973) while applied embeddings total
+   29,513 and still growing — writes apply fine; the rows
+   are consumed but not deleted. Per-segment acks show the
+   shape: METADATA segments are current (112,914-112,973),
+   VECTOR segments lag (episodic 112,135, procedural
+   109,993, semantic 109,651, working 95,864 — the working
+   tier holds 2 chunks and its vector segment rarely
+   advances). The retention floor sits exactly at the
+   v0.19.3 sentinel rows (#11): purge has not advanced
+   since the seq surgery. Impact today is hygiene, not
+   correctness — recall and stats are verified live, and
+   the retained queue is what makes a daemon restart
+   replay-safe. But it grows ~50 rows per active hour and
+   it trips the sync's queue-depth check (1,000-row limit),
+   the proximate reason the 17:00 sync aborted. Fix path,
+   together with the sync redesign: a maintenance pass
+   through the daemon (segment flush / compaction via the
+   Brain API), verified by before/after counts — never by
+   hand-editing queue rows; the #11 rule stands.

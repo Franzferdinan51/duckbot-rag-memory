@@ -1555,6 +1555,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    # Windows consoles default to cp1252; help text and query output
+    # carry non-cp1252 characters (arrows, emoji) and argparse crashes
+    # printing them (UnicodeEncodeError, ISSUES #13). Force UTF-8
+    # stdio wherever the runtime allows reconfiguration.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(
         prog="duckbot-rag-memory",
         description="RAG + memory system for Hermes agent memory",

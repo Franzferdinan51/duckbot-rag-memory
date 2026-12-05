@@ -66,11 +66,14 @@ def _call(name, args=None, expect_none_error=False, timeout=15):
 
     def handler(s, f):
         raise TimeoutError(f"{name} exceeded {timeout}s")
-    signal.signal(signal.SIGALRM, handler)
-    signal.alarm(timeout)
+    _alarm = hasattr(signal, "SIGALRM")  # POSIX only; absent on Windows
+    if _alarm:
+        signal.signal(signal.SIGALRM, handler)
+        signal.alarm(timeout)
     try:
         result = handle(name, args)
-        signal.alarm(0)
+        if _alarm:
+            signal.alarm(0)
         if isinstance(result, dict):
             err = result.get("error")
             if err is None or expect_none_error:

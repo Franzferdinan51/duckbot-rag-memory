@@ -190,7 +190,7 @@ def test_windows_daemon_creates_log_dir(monkeypatch, tmp_path):
 
 def test_watcher_does_not_reference_devnull_literal():
     """The watcher should use os.devnull, not the literal '/dev/null'."""
-    src = (Path(ROOT) / "src" / "watcher.py").read_text()
+    src = (Path(ROOT) / "src" / "watcher.py").read_text(encoding="utf-8")
     assert '"/dev/null"' not in src, "Use os.devnull instead of '/dev/null' literal"
     assert "'/dev/null'" not in src
     # And confirm os.devnull is referenced
@@ -199,7 +199,7 @@ def test_watcher_does_not_reference_devnull_literal():
 
 def test_watcher_daemon_posix_avoids_chmod_when_unavailable():
     """os.chmod is guarded with hasattr() so Windows doesn't crash."""
-    src = (Path(ROOT) / "src" / "watcher.py").read_text()
+    src = (Path(ROOT) / "src" / "watcher.py").read_text(encoding="utf-8")
     # Find the chmod call
     assert "if hasattr(os, \"chmod\"):" in src or "if hasattr(os, 'chmod'):" in src
 
@@ -211,7 +211,7 @@ def test_watcher_daemon_posix_avoids_chmod_when_unavailable():
 
 def test_embeddings_uses_pathlib_for_env():
     """src/embeddings.py should use Path for the .env file path."""
-    src = (Path(ROOT) / "src" / "embeddings.py").read_text()
+    src = (Path(ROOT) / "src" / "embeddings.py").read_text(encoding="utf-8")
     # Should NOT have os.path.join for the .env file
     assert "os.path.join" not in src, "Use pathlib.Path instead of os.path.join"
     # SHOULD have pathlib
@@ -238,7 +238,7 @@ def test_install_macos_script_exists():
     p = Path(ROOT) / "scripts" / "install-macos.sh"
     assert p.exists()
     # Should reference launchctl
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "launchctl" in content
 
 
@@ -246,7 +246,7 @@ def test_install_linux_script_exists():
     """Linux-specific install (systemd) exists."""
     p = Path(ROOT) / "scripts" / "install-linux.sh"
     assert p.exists()
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "systemctl" in content
     assert "systemd" in content.lower() or "user" in content
 
@@ -255,7 +255,7 @@ def test_install_linux_timers_script_exists():
     """Linux maintenance-timer install (decay + FSRS) exists and is additive."""
     p = Path(ROOT) / "scripts" / "install-linux-timers.sh"
     assert p.exists(), "install-linux-timers.sh missing from scripts/"
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     # Must reference both timers it installs.
     assert "duckbot-decay" in content
     assert "duckbot-fsrs" in content
@@ -264,6 +264,7 @@ def test_install_linux_timers_script_exists():
     assert "/Users/" not in content, "must not hardcode macOS home paths"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX execute bits do not apply on Windows")
 def test_install_linux_timers_is_executable():
     """The installer must be chmod +x so it runs via ./scripts/...."""
     p = Path(ROOT) / "scripts" / "install-linux-timers.sh"
@@ -276,7 +277,7 @@ def test_install_ps1_exists():
     """Windows-specific install (Task Scheduler) exists."""
     p = Path(ROOT) / "scripts" / "install.ps1"
     assert p.exists()
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "ScheduledTask" in content
     assert "Register-ScheduledTask" in content
 
@@ -285,7 +286,7 @@ def test_start_watcher_ps1_exists():
     """Windows background-watcher launcher exists."""
     p = Path(ROOT) / "scripts" / "start-watcher.ps1"
     assert p.exists()
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "Start-Process" in content
     # Should NOT use fork
     assert "fork" not in content.lower()
@@ -310,6 +311,7 @@ def test_start_watcher_sh_exists():
     "scripts/start-watcher.sh",
     "scripts/secret-scan.sh",
 ])
+@pytest.mark.skipif(sys.platform == "win32", reason="bash -n validation runs on the POSIX legs; the Windows CI step covers secret-scan.sh via Git Bash (ISSUES #13)")
 def test_bash_script_parses(script):
     """The bash script passes `bash -n` syntax check."""
     p = Path(ROOT) / script
@@ -358,7 +360,7 @@ def test_plist_is_a_template():
     """com.duckbot.memory-watcher.plist must use __REPO_ROOT__ placeholders."""
     p = Path(ROOT) / "scripts" / "com.duckbot.memory-watcher.plist"
     assert p.exists(), "plist missing"
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     assert "__REPO_ROOT__" in text, "plist must be a template with __REPO_ROOT__ placeholders"
     assert "/Users/" not in text, "plist must not have hardcoded paths"
 
@@ -367,7 +369,7 @@ def test_plist_substitution_round_trip():
     """sed substitution replaces __REPO_ROOT__ with any path."""
     import re
     p = Path(ROOT) / "scripts" / "com.duckbot.memory-watcher.plist"
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     fake_root = "/tmp/fake/repo/path"
     out = text.replace("__REPO_ROOT__", fake_root)
     assert "__REPO_ROOT__" not in out
@@ -379,7 +381,7 @@ def test_install_ps1_has_repo_fallback():
     """install.ps1 must fall back to walking-up-the-tree if git isn't available."""
     p = Path(ROOT) / "scripts" / "install.ps1"
     assert p.exists()
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     assert "git rev-parse" in text, "PS1 should still try git first"
     assert "Resolve-RepoRoot" in text, "PS1 needs a fallback when git isn't available"
     assert "src\\watcher.py" in text or "src/watcher.py" in text, (
@@ -390,7 +392,7 @@ def test_install_ps1_has_repo_fallback():
 def test_start_watcher_sh_uses_relative_paths():
     """start-watcher.sh must not hardcode /Users/<user>/<path>."""
     p = Path(ROOT) / "scripts" / "start-watcher.sh"
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     assert "/Users/" not in text, "start-watcher.sh must use relative paths"
     assert "SCRIPT_DIR" in text and "REPO_ROOT" in text, (
         "start-watcher.sh should derive REPO_ROOT from BASH_SOURCE"

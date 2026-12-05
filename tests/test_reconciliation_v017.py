@@ -31,7 +31,7 @@ def test_writer_pin_is_light_model():
     for rel in ["scripts/nightly_hy_pass.py", "scripts/consolidate_job.py",
                 "scripts/ingest_sessions.py", "scripts/mine_experience.py",
                 "scripts/coding_chain.py"]:
-        text = (REPO / rel).read_text()
+        text = (REPO / rel).read_text(encoding="utf-8")
         assert "lfm3-omni-2b" in text, f"{rel} lost the light writer pin"
         assert 'MODEL = "hy-memory-30b' not in text
         assert 'MODEL="hy-memory-30b' not in text

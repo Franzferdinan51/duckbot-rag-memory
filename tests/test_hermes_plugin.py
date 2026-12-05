@@ -365,7 +365,7 @@ def test_plugin_yaml_present():
     assert plugin_dir.is_dir(), f"plugin dir missing: {plugin_dir}"
     yaml_file = plugin_dir / "plugin.yaml"
     assert yaml_file.exists(), "plugin.yaml required for Hermes discovery"
-    content = yaml_file.read_text()
+    content = yaml_file.read_text(encoding="utf-8")
     assert "name: duckbot-brain" in content
 
 
@@ -378,7 +378,7 @@ def test_plugin_init_contains_required_hooks():
         Path(__file__).resolve().parent.parent
         / "src" / "plugins" / "memory" / "duckbot_brain" / "plugin.yaml"
     )
-    content = yaml_file.read_text()
+    content = yaml_file.read_text(encoding="utf-8")
     assert "on_session_end" in content
     assert "on_session_start" in content
 
@@ -467,7 +467,7 @@ def test_plugin_init_uses_expected_imports():
         Path(__file__).resolve().parent.parent
         / "src" / "plugins" / "memory" / "duckbot_brain" / "__init__.py"
     )
-    content = init.read_text()
+    content = init.read_text(encoding="utf-8")
     assert "from src.connectors.base import Brain" in content
 
 

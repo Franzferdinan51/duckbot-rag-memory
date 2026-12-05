@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.20.3 — Windows CI completed; Hermes acceptance passed (2026-12-05)
+
+### Fixed
+
+- **Windows CI legs (ISSUES #13, completing v0.20.1/v0.20.2).**
+  Two product bugs: the CLI crashed printing --help on cp1252
+  consoles (stdio now reconfigures to UTF-8 at entry), and the
+  LM Studio self-heal awaited `lms load` with no timeout (now
+  bounded at 30 s). Test-side: explicit UTF-8 at all 35 repo
+  file read sites, POSIX-only tests gated to their platforms
+  (SIGALRM guard, bash scanner suite, daemon suite, exec-bit
+  and `bash -n` assertions), and the live integration gates now
+  require a populated store as well as a reachable embedder.
+  Reproduced and verified per-file on a real Windows machine.
+
+### Verified
+
+- **Hermes acceptance of the v0.20.0 daemon (ISSUES #14).**
+  After the gateway restart that cleared the wedged transport:
+  brain_stats 29,505/4,065, a marker write committed in the
+  applied tables in 86 ms, and a fresh session recalled it
+  rank-1. The brain is verified fixed from Hermes' side.
+
+### Known issues
+
+- ISSUES #15: the hourly brain-sync still stops the daemon
+  (timer disabled in production pending a through-daemon
+  redesign), and the embeddings_queue purge watermark has not
+  advanced past the v0.19.3 sentinels — consumed-but-retained
+  rows, hygiene only, measured and documented.
+
 ## v0.20.2 — CI green on macOS + Windows legs (2026-12-05)
 
 ### Fixed

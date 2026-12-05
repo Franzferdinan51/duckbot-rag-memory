@@ -313,7 +313,7 @@ def test_secret_scan_ps1_exists():
     """PowerShell port of secret-scan exists for Windows users."""
     p = Path(ROOT) / "scripts" / "secret-scan.ps1"
     assert p.exists(), f"missing: {p}"
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     # The allowlist marker must be at the top
     assert "duckbot-secret-scan: allowlist-file" in content[:200]
     # Must have a param() block
@@ -325,7 +325,7 @@ def test_install_pre_commit_ps1_exists():
     """PowerShell installer for the pre-commit hook exists."""
     p = Path(ROOT) / "scripts" / "install-pre-commit.ps1"
     assert p.exists(), f"missing: {p}"
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "duckbot-secret-scan: allowlist-file" in content[:200]
     # Must reference both .ps1 and .sh paths
     assert "secret-scan.ps1" in content
@@ -336,7 +336,7 @@ def test_bash_secret_scan_still_present():
     """The original bash version must remain (Unix still uses it)."""
     p = Path(ROOT) / "scripts" / "secret-scan.sh"
     assert p.exists()
-    content = p.read_text()
+    content = p.read_text(encoding="utf-8")
     assert "duckbot-secret-scan: allowlist-file" in content[:200]
 
 

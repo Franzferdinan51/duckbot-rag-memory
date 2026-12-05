@@ -709,7 +709,7 @@ def test_block_rethink_queues_instruction(tmp_path):
     # Queue file should exist with one JSONL line
     queue_path = tmp_path / "test_block.rethink.jsonl"
     assert queue_path.exists()
-    lines = queue_path.read_text().strip().split("\n")
+    lines = queue_path.read_text(encoding="utf-8").strip().split("\n")
     assert len(lines) == 1
     entry = json.loads(lines[0])
     assert entry["instruction"] == "shorten the intro"
@@ -1887,7 +1887,7 @@ def test_bootstrap_scripts_exist_and_exec():
             except OSError:
                 pass
         # Both scripts must reference the venv path
-        with open(p) as f:
+        with open(p, encoding="utf-8") as f:
             content = f.read()
         assert ".venv" in content, f"{name} doesn't reference the venv path"
         assert "src.cli" in content, f"{name} doesn't call src.cli -- won't work"

@@ -22,6 +22,12 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="brain daemon is POSIX-only (AF_UNIX sockets, systemd); "
+    "Windows clients reach it over the SSH pump route (ISSUES #13)",
+)
+
 STUB = r'''
 import json, sys
 for line in sys.stdin:

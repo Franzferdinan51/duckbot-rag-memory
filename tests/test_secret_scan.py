@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -32,6 +33,13 @@ import pytest
 
 SCAN_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "secret-scan.sh"
 SCAN_SCRIPT_POSIX = SCAN_SCRIPT.as_posix()
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="bash scanner tests need POSIX bash + symlinks; the Windows "
+    "scanner is secret-scan.ps1, and CI runs the .sh via Git Bash in "
+    "the workflow step (ISSUES #13)",
+)
 
 
 def _run_in_tmp_repo(tmp_path: Path, staged_files: dict[str, str]) -> subprocess.CompletedProcess:

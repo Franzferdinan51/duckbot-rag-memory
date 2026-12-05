@@ -36,8 +36,24 @@ def _live_embedder_available() -> bool:
         return False
 
 
+def _brain_populated() -> bool:
+    """True when the default brain store holds any chunks.
+
+    These integration tests query a populated store's real content;
+    a live embedder next to an EMPTY store (fresh clone on a dev
+    machine) fails them for the wrong reason, so the gate requires
+    both (ISSUES #13).
+    """
+    try:
+        from src.connectors.base import Brain
+
+        return Brain().stats().vector_chunks > 0
+    except Exception:
+        return False
+
+
 requires_live_embedder = pytest.mark.skipif(
-    not _live_embedder_available(),
+    not (_live_embedder_available() and _brain_populated()),
     reason="needs a live embedding provider; skipped in CI (ISSUES #13)",
 )
 
