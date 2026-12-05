@@ -19,6 +19,33 @@ import pytest
 from src.mcp_server import HANDLERS
 
 
+def _live_embedder_available() -> bool:
+    """True when a real embedding provider answers (ISSUES #13).
+
+    This module is a live end-to-end smoke test: every test drives
+    the real dispatch path against the real store. With no provider
+    configured (CI) the tool calls can only fail with EmbeddingError,
+    so the module skips there and runs wherever a provider is up.
+    """
+    try:
+        import asyncio
+
+        from src.embeddings import get_default_provider
+
+        asyncio.run(get_default_provider().embed(["ping"]))
+        return True
+    except Exception:
+        return False
+
+
+requires_live_embedder = pytest.mark.skipif(
+    not _live_embedder_available(),
+    reason="needs a live embedding provider; skipped in CI (ISSUES #13)",
+)
+
+pytestmark = requires_live_embedder
+
+
 def handle(name, args):
     """Sync shim over the MCP server's async handler registry."""
     fn = HANDLERS.get(name)

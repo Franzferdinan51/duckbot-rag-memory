@@ -35,10 +35,25 @@ COMPACT_FORMATTER = REPO_ROOT / "scripts" / "_format_compact.py"
 
 
 def _python() -> str:
-    """Path to the venv Python (Windows or POSIX layout)."""
-    win = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
-    pos = REPO_ROOT / ".venv" / "bin" / "python"
-    return str(win if win.exists() else pos)
+    """The interpreter running the suite.
+
+    The formatters and CLI under test only need the environment the
+    suite itself runs in (dev: the checkout's .venv; CI: the runner
+    Python with the project pip-installed). Hardcoding the checkout
+    .venv path made these tests fail in any environment without one
+    (ISSUES #13).
+    """
+    return sys.executable
+
+
+_VENV_PYTHON = REPO_ROOT / ".venv" / (
+    "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+)
+requires_venv = pytest.mark.skipif(
+    not _VENV_PYTHON.exists(),
+    reason="wrapper scripts need an installed checkout (.venv); "
+    "CI installs into the runner Python (ISSUES #13)",
+)
 
 
 def _run_cli_query(query: str, n: int = 3, max_chars: int = 500) -> str:
@@ -233,6 +248,7 @@ class TestBashWrapper:
             assert fmt in text, f"wrapper missing format handler: {fmt}"
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX execute bits do not apply on Windows")
+    @requires_venv
     @pytest.mark.parametrize("script", [SCRIPT, RECALL_SCRIPT])
     def test_wrapper_is_directly_executable(self, script):
         """Documented wrappers must run directly, not only via `bash script`."""
@@ -246,6 +262,7 @@ class TestBashWrapper:
         assert result.returncode == 0, result.stderr
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell help only")
+    @requires_venv
     def test_wrapper_help_reports_actual_max_chars_default(self):
         result = subprocess.run(
             [str(SCRIPT), "--help"],

@@ -28,6 +28,31 @@ from src.tier import Tier
 from tests._mock_embedder import MockEmbeddings
 
 
+def _live_embedder_available() -> bool:
+    """True when a real embedding provider answers (ISSUES #13).
+
+    Most of this module runs on MockEmbeddings; the one regression
+    test marked with `requires_live_embedder` drives the real MCP
+    handler against the live brain, so it skips where no provider
+    is configured (CI) and runs wherever one is up.
+    """
+    try:
+        import asyncio
+
+        from src.embeddings import get_default_provider
+
+        asyncio.run(get_default_provider().embed(["ping"]))
+        return True
+    except Exception:
+        return False
+
+
+requires_live_embedder = pytest.mark.skipif(
+    not _live_embedder_available(),
+    reason="needs a live embedding provider; skipped in CI (ISSUES #13)",
+)
+
+
 class _MockProvider:
     name = "mock"
     dim = 384
@@ -620,6 +645,7 @@ async def test_recall_rejects_empty_query(tmp_mem):
             await mem.recall(bad, k=5)
 
 
+@requires_live_embedder
 async def test_mcp_handle_brain_inflate_works_with_real_query():
     """Regression test for 2026-06-30 12:42 EDT end-to-end bug:
     brain_inflate raised AttributeError: 'QueryResult' object has no

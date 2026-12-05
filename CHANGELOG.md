@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.20.1 — CI green: hermetic test fixes + proxy-env client fix (2026-12-05)
+
+### Fixed
+
+- **GitHub Actions red since v0.19.1 (ISSUES.md #13).** Clean-room
+  reproduction found 38 failures in four groups, all invisible on
+  Robin where a live embedder and a checkout `.venv` exist:
+  live-brain test modules now skip via an embedder-reachability
+  probe when no provider is configured (they run in full wherever
+  one is up); test helpers use the suite's own interpreter instead
+  of a hardcoded `.venv` path, and the wrapper/launcher tests skip
+  when no `.venv` exists (the launcher test also imported the
+  pytest module it already used); `Brain.supersede` validates an
+  empty `old_chunk_id` before touching the store, so its
+  clean-error contract holds in every environment.
+- **Shared embed client crashed on hosts with IPv6 `no_proxy`
+  entries.** `_get_http_client()` built its `httpx.AsyncClient`
+  with the default `trust_env=True`; httpx parses the environment's
+  proxy variables at construction and raised `InvalidURL` where
+  `no_proxy` contains a bare `::1`. The client only talks to the
+  local LM Studio endpoint and now passes `trust_env=False`.
+
+### Verified
+
+- Clean environment (fresh clone + venv, no LM Studio): 926
+  passed, 45 skipped, 0 failed — twice. Robin: 968 passed, only
+  the two pre-existing #10 live-store failures remain.
+
 ## v0.20.0 — Single-writer daemon; split-brain merged (2026-12-05)
 
 ### Fixed

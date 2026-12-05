@@ -18,6 +18,32 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def _live_embedder_available() -> bool:
+    """True when a real embedding provider answers (ISSUES #13).
+
+    These are live end-to-end tests against the real brain; with no
+    provider configured (CI) they can only fail with EmbeddingError,
+    so they skip there and run wherever a provider is up.
+    """
+    try:
+        import asyncio
+
+        from src.embeddings import get_default_provider
+
+        asyncio.run(get_default_provider().embed(["ping"]))
+        return True
+    except Exception:
+        return False
+
+
+requires_live_embedder = pytest.mark.skipif(
+    not _live_embedder_available(),
+    reason="needs a live embedding provider; skipped in CI (ISSUES #13)",
+)
+
+pytestmark = requires_live_embedder
+
+
 def test_rerank_backend_loads_qwen3_reranker():
     """Verify the Qwen3-Reranker-0.6B model loads."""
     from src.rerank import _resolve_backend, SentenceTransformersBackend

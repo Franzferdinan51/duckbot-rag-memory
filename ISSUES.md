@@ -358,16 +358,50 @@ working as designed (loud failure, no silent 384-dim fallback).
 `lms ps` on the Mac before suspecting the store — an evicted
 embedder presents as a brain outage.
 
-## 13. GitHub Actions CI red on all matrix jobs (OPEN, 2026-12-05)
+## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1, 2026-12-05)
 
 The CI workflow (`.github/workflows/ci.yml`, pytest on Python
-3.11/3.12 x ubuntu/windows/macos) has failed on every push from
-v0.19.1 (run #257) through v0.19.3 (run #259), while the same suite
-passes on Robin (967 passed at v0.19.3). The failing tests are not
-yet identified — job logs need an authenticated session, and the
-local environment differs from CI (live LM Studio endpoint and the
-production store are present). Next step: reproduce in a clean
-environment with no embedder reachable and compare the failures.
+3.11/3.12 x ubuntu/windows/macos) failed on every push from
+v0.19.1 (run #257) through v0.20.0, while the same suite passed on
+Robin. Reproduced in a clean environment (fresh clone + venv, no
+LM Studio): **38 failed / 925 passed**. Four root causes:
+
+1. **Live tests ran in CI.** test_e2e_all_tools, test_rerank_e2e,
+   test_skip_superseded and one test in test_mcp_tools_extension
+   drive the real brain and need a live embedding provider; with
+   none configured they failed with EmbeddingError (or, for
+   brain_doctor, an order-dependent transformers import error).
+   The project's own convention is that CI skips LM Studio tests.
+   Fix: a per-module reachability probe (one real embed call via
+   `get_default_provider()`) gating those tests with skipif — they
+   still run in full wherever a provider is up.
+2. **The shared embed client trusted the host's proxy env.**
+   `_get_http_client()` built `httpx.AsyncClient` with the default
+   `trust_env=True`; httpx parses `no_proxy` at construction and
+   raises `InvalidURL` on hosts whose no_proxy carries a bare IPv6
+   entry (`::1`) — 7 failures in test_v0_11_2_hotfix. The client
+   only ever talks to the local LM Studio endpoint, so it now
+   passes `trust_env=False` (product fix in src/embeddings.py).
+3. **Tests hardcoded the checkout `.venv`.** CI installs into the
+   runner Python and never creates `.venv`. test_duckbot_ask's
+   `_python()` now returns `sys.executable`; the wrapper-script
+   tests (which exercise the shipped wrappers' own .venv contract)
+   skip when no .venv exists, as does the duck-memory launcher
+   test — which also used `pytest.skip` without importing pytest
+   (a NameError that only fired off Robin, where .venv exists).
+4. **Argument validation depended on the embedder.**
+   `Brain.supersede(old_chunk_id="")` initialized Memory (and the
+   embedder) before validating, so the clean-error contract only
+   held where a provider was up. The facade now validates first
+   and returns the error dict in every environment.
+
+Clean-environment result after the fix: **926 passed, 45 skipped,
+0 failed**, twice in a row. Robin (live embedder): 968 passed with
+only the two pre-existing #10 live-store failures remaining. The
+e2e module now skips wholesale in CI rather than per-test: its
+dispatch-routing value is preserved on developer machines, and the
+per-test failure set proved order-dependent (brain_doctor), which
+is what made the runs flaky rather than informative.
 
 ## 14. Split-brain: two live stores, queue applied unreliably under concurrent openers (FIXED, 2026-12-05)
 

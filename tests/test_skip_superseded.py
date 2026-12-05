@@ -9,12 +9,38 @@ This test calls Memory.recall() directly (the Python API) to verify the
 filter logic. The MCP-level integration is covered by the running duckbot-memory
 MCP server, which gets the new code on next process restart.
 """
+import os
 import sys
 import time
 import asyncio
 import pytest
 
-sys.path.insert(0, "/Users/duckets/Desktop/duckbot-rag-memory")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _live_embedder_available() -> bool:
+    """True when a real embedding provider answers (ISSUES #13).
+
+    These tests seed and recall through the real Memory facade; with
+    no provider configured (CI) they can only fail with
+    EmbeddingError, so they skip there and run wherever a provider
+    is up.
+    """
+    try:
+        from src.embeddings import get_default_provider
+
+        asyncio.run(get_default_provider().embed(["ping"]))
+        return True
+    except Exception:
+        return False
+
+
+requires_live_embedder = pytest.mark.skipif(
+    not _live_embedder_available(),
+    reason="needs a live embedding provider; skipped in CI (ISSUES #13)",
+)
+
+pytestmark = requires_live_embedder
 
 
 @pytest.mark.asyncio

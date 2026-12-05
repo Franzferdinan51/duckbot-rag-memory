@@ -1608,6 +1608,18 @@ class Brain:
 
         Returns: {superseded: bool, old_chunk_id, new_chunk_id, reason}.
         """
+        if not old_chunk_id:
+            # Argument validation must not depend on the embedder or
+            # the store being reachable (ISSUES #13): an empty id is
+            # a clean error in every environment.
+            return {
+                "superseded": False,
+                "old_chunk_id": old_chunk_id,
+                "new_chunk_id": new_chunk_id,
+                "reason": reason,
+                "error": "old_chunk_id is required",
+            }
+
         async def _supersede() -> dict:
             mem = self._memory()
             return await mem.supersede(

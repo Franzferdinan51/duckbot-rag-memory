@@ -153,6 +153,14 @@ async def _get_http_client(timeout: float = 120.0) -> httpx.AsyncClient:
             return _http_client
         new_client = httpx.AsyncClient(
             timeout=timeout,
+            # trust_env=False: this client only ever talks to the
+            # local LM Studio endpoint. With trust_env on, httpx
+            # parses the environment's *_proxy/no_proxy at
+            # construction and raises InvalidURL on hosts whose
+            # no_proxy carries a bare IPv6 entry (e.g. "::1") —
+            # the client must not depend on the host's proxy env
+            # (ISSUES.md #13).
+            trust_env=False,
             limits=httpx.Limits(
                 max_connections=10,
                 max_keepalive_connections=5,
