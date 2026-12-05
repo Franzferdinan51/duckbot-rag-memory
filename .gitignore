@@ -1,6 +1,12 @@
 # ChromaDB data — not committed (regenerable, large)
 data/chroma/
 data/chroma.bak/
+# Brain DB backups + runtime state — never commit (2026-12-05: a manual
+# chroma backup sat one `git add -A` away from a 262 MB commit)
+data/*.sqlite3
+data/*.sqlite3-*
+data/*.bak-*
+data/*_state.json
 data/ingest_history.jsonl
 data/eval_history.jsonl
 data/graph.db

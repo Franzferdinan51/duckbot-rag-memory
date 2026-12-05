@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.19.2 — Brain wedge recurrence: delete-then-add writes, fail-closed embedder, queue circuit breaker (2026-12-05)
+
+### Fixed
+
+- **Queue re-poisoning recurrence (ISSUES.md #10).** Three days after
+  the v0.19.1 repair, the same failure returned at 100× the scale:
+  1,421 unconsumed upsert rows (oldest 2026-11-28) sat in
+  `embeddings_queue`, every fresh MCP server wedged replaying them,
+  and Hermes' `brain_stats` timed out at 420s while 8 orphaned
+  `src.mcp_server` processes from Dec 04 piled up on Robin. Store
+  repaired first (sqlite backup `data/chroma.sqlite3.bak-2026-12-05`,
+  queue rows deleted, 29,261 chunks verified untouched). The durable
+  fixes below remove the causes, not just the backlog:
+- **Writes are delete-then-add, never upsert** (`ChromaBackend.add_chunks`,
+  `cli compact` rewrite): an upsert of an already-indexed chunk writes
+  the exact queue row whose replay deadlocks hnswlib (ISSUES #9). A
+  delete followed by a fresh add replays safely. `add_chunks` also
+  dedupes ids within a call (last wins, matching upsert semantics).
+  The hourly sync's re-ingest of already-indexed session chunks was
+  the accumulation source.
+- **Embedder selection fails closed** (`src/embeddings.py`): an
+  explicit `DUCKBOT_EMBEDDING=lmstudio` pin that can't resolve now
+  raises `EmbeddingError` after a REST self-load attempt, instead of
+  falling through to the 384-dim local provider whose vectors chroma
+  rejects against the 768-dim collection (the "Embedding dimension
+  384 does not match … 768; falling back" errors in mcp.log). The
+  auto-detect chain's local last resort is likewise opt-in only
+  (`DUCKBOT_ALLOW_LOCAL_FALLBACK=1`).
+- **MCP launcher reaps orphaned servers** (`scripts/duckbot-memory-mcp.sh`):
+  before starting, it kills sibling `src.mcp_server` processes whose
+  parent is init (dead ssh transports), leaving live connections
+  untouched.
+- **Queue health is now observable and enforced**:
+  `ChromaBackend.queue_health()` reads queue depth + oldest-row age
+  from sqlite; backend startup logs WARNING/ERROR past
+  `DUCKBOT_QUEUE_WARN` (200) / `DUCKBOT_QUEUE_MAX` (1000); `stats()`
+  exposes `queue_depth`; new `scripts/queue-check.py` (exit 1 when
+  wedged); the hourly brain-sync wrapper runs it as a circuit breaker
+  and aborts instead of piling more writes onto a stalled queue.
+- **Stale diagnostics repaired**: `probe-stats.py` and
+  `probe_stats_blocks.py` rewritten against the current async
+  `Memory` / `Brain` APIs (they called methods that no longer exist);
+  `scripts/health-check.sh` rewritten around queue-check + the MCP
+  probe (it drove a long-dead client API and a hardcoded home path);
+  hardcoded `/Users/<user>` literals removed from the watcher
+  launchers (`test_no_hardcoded_absolute_paths_in_scripts` passes).
+
+### Tests
+
+- Batching + compact tests updated to the delete-then-add contract
+  (same batch sizes, same error surfacing); new
+  `tests/test_v0192_fixes.py` covers the write-path ordering,
+  queue_health, the fail-closed pin, and the opt-in local fallback.
+- Suite on Robin: 963 passed, 1 skipped; remaining failures are the
+  pre-existing live-store-dependent e2e tests (see ISSUES #10 notes).
+
 ## v0.19.1 — Brain recall wedge: poison queue upserts + wedged-worker handling (2026-12-02)
 
 ### Fixed

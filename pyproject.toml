@@ -1,6 +1,6 @@
 [project]
 name = "duckbot-rag-memory"
-version = "0.19.1"
+version = "0.19.2"
 description = "Local-first RAG + memory layer for OpenClaw / Hermes agents"
 requires-python = ">=3.11"
 dependencies = [

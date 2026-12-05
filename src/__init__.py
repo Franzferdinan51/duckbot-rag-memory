@@ -1,6 +1,6 @@
-"""duckbot-rag-memory: persistent RAG + memory layer for OpenClaw/Hermes."""
+"""duckbot-rag-memory: persistent RAG + memory layer for Hermes."""
 
-__version__ = "0.19.1"
+__version__ = "0.19.2"
 
 
 # ---------------------------------------------------------------------------

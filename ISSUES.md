@@ -171,6 +171,9 @@ prefetch's empty queries raised `ValueError` out of `Memory.recall`
 can re-poison the queue the same way. If fresh workers wedge in
 `addPoint` again, check `embeddings_queue` for vector-bearing rows
 first — and prefer delete-then-add over upsert for re-ingests.
+(Update 2026-12-05: it recurred — see issue #10. The write path is
+delete-then-add as of v0.19.2, so this watch now applies only to any
+future code that reintroduces a vector-bearing upsert.)
 
 ---
 
@@ -178,8 +181,10 @@ first — and prefer delete-then-add over upsert for re-ingests.
 
 1. ~~Singleton MCP server~~ — ✅ Done in v0.15.2
 2. **Plugin hot-reload**: Reload plugin code without restarting gateway
-3. **LM Studio embeddings on Mac mini**: Currently using local sentence-transformers
-   because LM Studio runs on Windows PC and is not reachable from Mac mini
+3. ~~**LM Studio embeddings on Mac mini**~~ — obsolete (2026-12-05): the brain
+   runs on Robin and embeds via LM Studio on the Mac over the ssh tunnel
+   (nomic 768-dim, pinned by DUCKBOT_EMBEDDING=lmstudio); the local
+   sentence-transformers provider is an explicit opt-in only (v0.19.2)
 4. **FSEvents watcher**: watchdog FSEvents causes segfaults when ChromaDB + httpx are
    also loaded in the same process (known macOS issue). Polling is safe and reliable.
    Poll interval reduced from 300s to 60s (5× more responsive). If you set
@@ -188,3 +193,73 @@ first — and prefer delete-then-add over upsert for re-ingests.
 5. ~~Clean up orphaned desktop repo~~ — done: canonical location is
    `~/duckbot-rag-memory` on both live hosts (Robin hosts the brain;
    Mac hosts the Hermes plugin). See issue 4 (resolved 2026-11-26).
+
+## 10. Queue re-poisoning recurrence — 1,421 rows, 8 orphaned servers (FIXED in v0.19.2)
+
+**Problem (2026-12-05):** Hermes reported `brain_stats` timing out at
+420s and "no local daemon" (the servers live on Robin, spawned per MCP
+connection over ssh). Robin held **8 wedged `src.mcp_server` processes**
+from Dec 04 (~0 CPU each) and the chroma `embeddings_queue` held
+**1,421 unconsumed upsert rows** (oldest 2026-11-28) — the v0.19.1
+failure (issue #9) again, at ~100× the scale, three days after the
+v0.19.1 store repair.
+
+**Root cause — three compounding defects:**
+1. **The write path still upserted.** v0.19.1 repaired the store and
+   the plugin's worker handling but left `coll.upsert()` in place.
+   Every hourly brain-sync re-ingest of an already-indexed session
+   chunk wrote exactly the queue row type whose replay deadlocks
+   hnswlib (#9). Once one consumer deadlocked on replay, consumption
+   stopped entirely while the sync kept adding rows for 7 days.
+2. **No lifecycle discipline for MCP servers.** Hermes spawns one
+   server per connection over ssh; dead transports left orphaned
+   pythons parented to init, holding the store open. Nothing reaped
+   them and nothing noticed.
+3. **Embedder fallback fed the failure.** With LM Studio briefly
+   unreachable, provider selection fell through from the pinned
+   `lmstudio` to the 384-dim local provider; its vectors were rejected
+   against the 768-dim collection ("Embedding dimension 384 does not
+   match collection dimensionality 768; falling back" in mcp.log),
+   so ingests failed under the write lock instead of erroring cleanly
+   at selection time.
+
+**Store repair (2026-12-05, before the code fixes):** DB backed up
+(`data/chroma.sqlite3.bak-2026-12-05`), the 8 wedged servers killed by
+pid, queue rows deleted — embeddings table untouched (29,261 chunks
+verified before and after). `brain_stats` via the real MCP path
+(probe-mcp-stats.py) answered in ~3s: 29,261 chunks (episodic 21,476 /
+semantic 4,974 / procedural 2,809 / working 2), 3,977 graph entities,
+6 blocks; queue stayed 0 afterwards. `duckbot-brain-backup.service`
+(failed since 2026-11-29, same wedge) reset + ran clean.
+
+**Durable fix (v0.19.2):**
+- `ChromaBackend.add_chunks` and the `cli compact` rewrite are
+  **delete-then-add, never upsert** — the queue rows they write replay
+  safely, so re-ingests can no longer poison the queue.
+- `auto_detect_provider` **fails closed** on an explicit
+  `DUCKBOT_EMBEDDING=lmstudio` pin (REST self-load attempt, then a loud
+  `EmbeddingError`); the auto chain's 384-dim local last resort is
+  opt-in only (`DUCKBOT_ALLOW_LOCAL_FALLBACK=1`).
+- The MCP launcher **reaps orphaned sibling servers** (PPID 1) before
+  starting; live connections are untouched.
+- **Queue health is monitored**: `ChromaBackend.queue_health()`,
+  startup WARNING/ERROR past `DUCKBOT_QUEUE_WARN`/`DUCKBOT_QUEUE_MAX`,
+  `queue_depth` in backend stats, `scripts/queue-check.py`, and a
+  circuit breaker in the brain-sync wrapper that aborts the hourly
+  sync when the queue is wedged instead of feeding it.
+
+**GUARD (unchanged, now enforced by code):** if brain calls hang
+again, check `embeddings_queue` FIRST (`scripts/queue-check.py`) —
+but with delete-then-add writes, a growing queue now means a
+consumption stall to investigate, not a poisoned row to clear.
+
+**Known remaining test debt (pre-existing, not v0.19.2):**
+`tests/test_rerank_e2e.py` (2 tests) and
+`tests/test_skip_superseded.py` (1 test) fail against the live
+29k-chunk store — they seed marker facts and expect top-3/top-10
+placement ("CI runs against a quiet bank" per the test itself). The
+supersede *filter* works (the chunk is absent from recall results);
+only the `superseded_filtered` counter assertion misses because the
+chunk never reaches the filter stage. These tests also write junk
+chunks into the production brain on every run. Making them use an
+isolated store is the proper fix — left open deliberately.
