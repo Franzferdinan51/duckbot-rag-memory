@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.19.3 — Write-log seq desync: writes silently discarded after queue clear (2026-12-05)
+
+### Fixed
+
+- **Write-log seq desync (ISSUES.md #11).** The v0.19.2 queue clear
+  emptied `embeddings_queue`, whose `seq_id` is a plain SQLite rowid:
+  numbering restarted at 1 while segment `max_seq_id` offsets sat at
+  ~96k-110k, so every later write was accepted, treated as
+  already-consumed, and purged — `brain_remember` returned
+  `stored: true` for writes that never landed, and deletes lied the
+  same way. Reads of pre-existing data were unaffected, which masked
+  it. Store repaired in place (backup
+  `data/chroma.sqlite3.bak-2026-12-05-seqfix`): offsets restored to
+  their exact pre-incident values and four sentinel DELETE rows
+  planted at seq 110,534-110,537 so the rowid frontier can never
+  collapse below the offsets again.
+- **Guard.** `queue_health()` now reports `queue_max_seq`,
+  `max_segment_offset`, and `seq_desync`; startup logs an ERROR on
+  desync and `scripts/queue-check.py` exits 1 with a DESYNC line and
+  the re-alignment step in its advice.
+
+### Verified
+
+- Three-session MCP acceptance: remember in A, recall finds it in a
+  fresh session B (total 29,262), forget in a fresh session C removes
+  it (total 29,261). Full suite: 967 passed.
+- The live-store e2e failures carried as pre-existing under #10 now
+  pass — they were symptoms of this desync, not an independent
+  test-store problem (targeted rerun: 6 passed, 1 skipped).
+- Hermes-side verification (2026-12-05 afternoon): Hermes' post-fix
+  writes persist — its re-save of the fleet schedule-policy document,
+  lost in the 11:00-14:15 ET discard window, is confirmed present in
+  the store (totals 29,261 -> 29,263).
+
+### Known
+
+- GitHub Actions CI is red on all six matrix jobs for the
+  v0.19.1-v0.19.3 pushes while the suite passes on Robin; under
+  investigation (ISSUES.md #13).
+
 ## v0.19.2 — Brain wedge recurrence: delete-then-add writes, fail-closed embedder, queue circuit breaker (2026-12-05)
 
 ### Fixed

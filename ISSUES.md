@@ -329,3 +329,42 @@ write round-trip test.
 `_check_queue_health()` logs an ERROR at startup on desync, and
 `scripts/queue-check.py` exits 1 with a DESYNC line (its wedged-queue
 advice now includes the re-alignment step).
+
+**Follow-up (2026-12-05 afternoon).** Hermes-side verification
+passed: Hermes re-saved its fleet schedule-policy document
+(discarded during the window above) and the new chunks are present
+in the store — totals moved 29,261 -> 29,263 across its marker and
+document writes. Separately, the three live-store e2e failures left
+open under #10 now pass (targeted rerun: 6 passed, 1 skipped); they
+were downstream symptoms of this desync — the tests wrote chunks
+and read back a store that was silently discarding the writes.
+
+## 12. Embedding model unloaded in LM Studio — brain embeds fail closed (OPERATIONAL, 2026-12-05)
+
+At ~14:38 ET on 2026-12-05, `text-embedding-nomic-embed-text-v1.5`
+was found completely unloaded in LM Studio (absent from `lms ps`) —
+most likely evicted under Mac memory pressure (PhysMem 111G used at
+the time). With no embedder answering, brain writes/recalls that
+need embeddings fail closed — the v0.19.2 pinned-embedder behavior
+working as designed (loud failure, no silent 384-dim fallback).
+
+**Fix.** Reload via the REST API (parameter-free load):
+`POST http://127.0.0.1:1234/api/v1/models/load` with
+`{"model": "text-embedding-nomic-embed-text-v1.5"}` — loaded in
+~2 s; verified from Robin through the tunnel with a live
+`/v1/embeddings` call (768 dims).
+
+**Field rule.** If brain calls start failing on the embedder, check
+`lms ps` on the Mac before suspecting the store — an evicted
+embedder presents as a brain outage.
+
+## 13. GitHub Actions CI red on all matrix jobs (OPEN, 2026-12-05)
+
+The CI workflow (`.github/workflows/ci.yml`, pytest on Python
+3.11/3.12 x ubuntu/windows/macos) has failed on every push from
+v0.19.1 (run #257) through v0.19.3 (run #259), while the same suite
+passes on Robin (967 passed at v0.19.3). The failing tests are not
+yet identified — job logs need an authenticated session, and the
+local environment differs from CI (live LM Studio endpoint and the
+production store are present). Next step: reproduce in a clean
+environment with no embedder reachable and compare the failures.
