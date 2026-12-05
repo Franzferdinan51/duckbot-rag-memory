@@ -45,12 +45,14 @@ jobs:
         # Catches accidental API keys, wallet addresses, etc. before
         # they're committed. The script is part of the repo so no
         # external deps needed.
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            powershell -ExecutionPolicy Bypass -File scripts/secret-scan.ps1
-          else
-            bash scripts/secret-scan.sh
-          fi
+        # One scanner in CI: the bash reference implementation (Git
+        # Bash ships on the Windows runners). The .ps1 port remains
+        # for local Windows pre-commit use. The old step branched on
+        # RUNNER_OS in bash syntax, which the Windows default shell
+        # (PowerShell) cannot parse — the step died instantly and
+        # pytest never ran on the Windows legs (ISSUES #13).
+        shell: bash
+        run: bash scripts/secret-scan.sh
 
       - name: Install package in editable mode
         run: |

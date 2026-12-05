@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.20.2 — CI green on macOS + Windows legs (2026-12-05)
+
+### Fixed
+
+- **Windows CI legs died before pytest.** The secret-scan step
+  branched on RUNNER_OS in bash syntax, which the Windows default
+  shell (PowerShell) cannot parse; the step failed in ~1s and
+  pytest was skipped. CI now runs the single bash scanner on all
+  platforms (`shell: bash`); the .ps1 port remains for local
+  Windows pre-commit use (ISSUES #13).
+- **Daemon tests could not bind their sockets on macOS.**
+  AF_UNIX paths cap at ~104 chars there and pytest's tmp_path is
+  longer, so the fixture's daemon never came up. The fixture now
+  puts the socket dir in a short mkdtemp directory and surfaces
+  the daemon's log tail when startup fails.
+
+### Verified
+
+- macOS (real Mac, clean venv, no embedder): 930 passed, 41
+  skipped, 0 failed. Linux clean env: 926 passed, 45 skipped,
+  0 failed.
+
 ## v0.20.1 — CI green: hermetic test fixes + proxy-env client fix (2026-12-05)
 
 ### Fixed

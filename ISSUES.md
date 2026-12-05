@@ -358,7 +358,7 @@ working as designed (loud failure, no silent 384-dim fallback).
 `lms ps` on the Mac before suspecting the store — an evicted
 embedder presents as a brain outage.
 
-## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1, 2026-12-05)
+## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1/v0.20.2, 2026-12-05)
 
 The CI workflow (`.github/workflows/ci.yml`, pytest on Python
 3.11/3.12 x ubuntu/windows/macos) failed on every push from
@@ -402,6 +402,25 @@ e2e module now skips wholesale in CI rather than per-test: its
 dispatch-routing value is preserved on developer machines, and the
 per-test failure set proved order-dependent (brain_doctor), which
 is what made the runs flaky rather than informative.
+
+Second act (v0.20.2): the v0.20.1 run went green on both ubuntu
+legs but stayed red on macOS and Windows, for two platform causes
+the Linux repro could not see:
+
+5. **The Windows legs never ran pytest at all.** The secret-scan
+   step branched on RUNNER_OS in bash syntax; the Windows default
+   shell is PowerShell, which cannot parse it — the step died in
+   ~1s and pytest was skipped. CI now runs the one bash scanner on
+   every platform (`shell: bash`; Git Bash ships on the Windows
+   runners). The .ps1 port remains for local Windows hooks.
+6. **The daemon tests could not bind on macOS.** AF_UNIX paths
+   cap at ~104 chars on macOS (108 on Linux) and pytest's tmp_path
+   there is longer than that, so the daemon fixture's sockets
+   never appeared. The fixture now uses a short mkdtemp dir for
+   the socket directory and captures the daemon's log, surfacing
+   its tail when startup fails (stderr was /dev/null, which is
+   why the failure was a bare timeout). Reproduced and verified
+   on a real Mac: 930 passed, 41 skipped, 0 failed.
 
 ## 14. Split-brain: two live stores, queue applied unreliably under concurrent openers (FIXED, 2026-12-05)
 

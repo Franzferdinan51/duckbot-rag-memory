@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -86,25 +88,36 @@ def _recv_line(sock: socket.socket, timeout: float = 30.0) -> dict:
 def daemon(tmp_path):
     stub = tmp_path / "stub_mcp.py"
     stub.write_text(STUB)
+    # AF_UNIX paths are capped (~104 chars on macOS, 108 on Linux)
+    # and pytest's tmp_path on macOS blows past the cap, so the
+    # daemon cannot bind inside it — the macOS CI legs failed
+    # exactly this way (ISSUES #13). Use a short private dir.
+    sock_dir = Path(tempfile.mkdtemp(prefix="dbd-"))
     env = dict(os.environ)
-    env["DUCKBOT_DAEMON_SOCK_DIR"] = str(tmp_path)
+    env["DUCKBOT_DAEMON_SOCK_DIR"] = str(sock_dir)
     env["DUCKBOT_DAEMON_MCP_CMD"] = f"{sys.executable} {stub}"
     env.pop("DUCKBOT_BRAIN_DATA_DIR", None)
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "src.brain_daemon"],
-        cwd=str(REPO), env=env,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    try:
-        _wait_for(tmp_path / "brain.sock")
-        _wait_for(tmp_path / "brain-worker.sock")
-        yield tmp_path
-    finally:
-        proc.terminate()
+    log = sock_dir / "daemon.log"
+    with open(log, "wb") as logf:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "src.brain_daemon"],
+            cwd=str(REPO), env=env,
+            stdout=logf, stderr=logf,
+        )
         try:
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
+            _wait_for(sock_dir / "brain.sock")
+            _wait_for(sock_dir / "brain-worker.sock")
+            yield sock_dir
+        except AssertionError:
+            tail = log.read_text(errors="replace")[-2000:] if log.exists() else ""
+            raise AssertionError(f"daemon did not come up; log tail:\n{tail}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+            shutil.rmtree(sock_dir, ignore_errors=True)
 
 
 def _mcp_connect(tmp_path) -> socket.socket:
