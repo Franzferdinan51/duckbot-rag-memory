@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.20.4 — Last bare-open read site pinned (2026-12-05)
+
+### Fixed
+
+- One test read survived the v0.20.3 encoding sweep: a bare
+  `open(...).read()` (the sweep pinned `.read_text()` sites)
+  reading src/mcp_server.py in test_bugfixes — same cp1252
+  UnicodeDecodeError on Windows. Caught by the real-Windows
+  verification run of v0.20.3 (929 passed / 41 skipped /
+  1 failed on Batman). Follow-up scan: no other text-mode
+  bare opens remain in tests or src.
+
 ## v0.20.3 — Windows CI completed; Hermes acceptance passed (2026-12-05)
 
 ### Fixed

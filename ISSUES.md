@@ -358,7 +358,7 @@ working as designed (loud failure, no silent 384-dim fallback).
 `lms ps` on the Mac before suspecting the store — an evicted
 embedder presents as a brain outage.
 
-## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1/v0.20.2/v0.20.3, 2026-12-05)
+## 13. GitHub Actions CI red on all matrix jobs (FIXED in v0.20.1/v0.20.2/v0.20.3/v0.20.4, 2026-12-05)
 
 The CI workflow (`.github/workflows/ci.yml`, pytest on Python
 3.11/3.12 x ubuntu/windows/macos) failed on every push from
@@ -451,6 +451,15 @@ the Linux repro could not see:
    fresh clone's empty store they ran and failed on zero
    results; the gates now also require a populated store.
    In CI proper (no embedder) both already skipped.
+8. **One read site survived the sweep** (v0.20.4). The
+   v0.20.3 pass pinned `.read_text()` call sites; a single
+   bare `open(...).read()` in test_bugfixes (reading
+   src/mcp_server.py to pin the brain_sync loop fix) kept
+   the default encoding and failed the same way on the
+   real-Windows verification run (929 passed, 1 failed).
+   Pinned to UTF-8; a follow-up scan confirms no other
+   text-mode bare opens remain in tests or src (the rest
+   are binary-mode or devnull).
 
 ## 14. Split-brain: two live stores, queue applied unreliably under concurrent openers (FIXED, 2026-12-05)
 

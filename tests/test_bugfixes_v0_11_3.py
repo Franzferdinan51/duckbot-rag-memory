@@ -292,7 +292,7 @@ def test_brain_sync_does_not_abort_on_single_oversize_entry(monkeypatch):
     # easily exercise the full brain_sync without a store, so this test pins
     # the source-level fix by checking the loop body no longer contains the
     # for/else+break pattern.
-    src = open("src/mcp_server.py").read()
+    src = open("src/mcp_server.py", encoding="utf-8").read()
     # The old buggy pattern: a `break` inside the inner loop followed by
     # `else: continue` + `break` on the outer loop. After the fix, the inner
     # loop uses `continue` and there is no outer else/break.
