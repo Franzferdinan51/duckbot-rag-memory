@@ -55,4 +55,15 @@ except Exception as e:  # never fail the sync over a heal attempt
     print(f"embedder self-heal skipped: {e}")
 HEAL_EOF
 
+# v0.19.2 circuit breaker: if the chroma write queue is wedged, do NOT
+# pile another hour of session upserts onto it (that is exactly how the
+# 2026-12-05 backlog reached 1,421 rows over 7 days). Fail loudly and
+# let the timer retry next hour; a human clears the queue per ISSUES #10.
+python scripts/queue-check.py
+qc_rc=$?
+if [ $qc_rc -eq 1 ]; then
+    echo "brain-sync: ABORTED — embeddings_queue is wedged (see ISSUES.md #9/#10)" >&2
+    exit 1
+fi
+
 python -m src.cli sync --target hermes

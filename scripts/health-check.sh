@@ -1,74 +1,40 @@
 #!/bin/bash
 # DuckBot RAG Memory Health Check Script
+#
+# v0.19.2: rewritten. The old version drove a pre-0.1 MCP client API
+# against a module that no longer exists (duckbot_rag_memory.server)
+# and hardcoded a personal home path. The checks that actually catch
+# the failures this project has had are:
+#   1. embeddings_queue depth (the 2026-12-02 / 2026-12-05 wedges)
+#   2. brain_stats + brain_block_list over the real MCP stdio path
 
 echo "=== DuckBot RAG Memory Health Check ==="
 echo "Date: $(date)"
 echo ""
 
-cd /Users/duckets/duckbot-rag-memory
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-echo "1. Testing MCP server stdio connection..."
+if [ -x ".venv/bin/python" ]; then
+    PYTHON=".venv/bin/python"
+elif [ -x ".venv/Scripts/python.exe" ]; then
+    PYTHON=".venv/Scripts/python.exe"
+else
+    PYTHON="python3"
+fi
 
-# Test Python imports and server can be started
-python3 << 'PYEOF'
-import sys
-import asyncio
+fail=0
 
-async def test_mcp():
-    from mcp import Client, StdioServerParameters
-    from mcp.transports.stdio import StdioServerTransport
-    
-    server = StdioServerParameters(
-        cmd="python",
-        args=["-m", "duckbot_rag_memory.server"],
-        cwd="/Users/duckets/duckbot-rag-memory"
-    )
-    transport = StdioServerTransport(server)
-    
-    try:
-        async with Client(transport, None) as client:
-            await client.initialize()
-            print("✓ MCP client initialized successfully")
-            
-            # List tools
-            tools = await client.list_tools()
-            print(f"✓ MCP has {len(tools)} tools: {[t.name for t in tools]}")
-            
-            # Test brain_stats
-            print("\n2. Running brain_stats...")
-            try:
-                result = await client.call_tool("brain_stats")
-                if hasattr(result, 'content'):
-                    print(f"✓ brain_stats succeeded, content type: {type(result.content)}")
-                    if isinstance(result.content, str):
-                        print(f"  Output: {result.content[:200] if result.content else 'empty'}...")
-                    elif hasattr(result.content, '__len__'):
-                        print(f"  Output length: {len(result.content)} items")
-            except Exception as e:
-                print(f"✗ brain_stats failed: {e}")
-                import traceback
-                traceback.print_exc()
-            
-            # Test brain_block_list
-            print("\n3. Running brain_block_list...")
-            try:
-                result = await client.call_tool("brain_block_list")
-                print(f"✓ brain_block_list returned: {type(result.content)}")
-            except Exception as e:
-                print(f"✗ brain_block_list failed: {e}")
-            
-            print("\n=== Health Check Complete ===")
-            return 0
-            
-    except Exception as e:
-        print(f"✗ MCP connection failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return 1
+echo "1. Checking embeddings_queue depth..."
+"$PYTHON" scripts/queue-check.py || fail=1
+echo ""
 
-exit_code = asyncio.run(test_mcp())
-sys.exit(exit_code)
-PYEOF
+echo "2. Probing MCP server (brain_stats + brain_block_list)..."
+"$PYTHON" probe-mcp-stats.py || fail=1
 
 echo ""
-echo "=== Script Exit Code: $? ==="
+if [ "$fail" -eq 0 ]; then
+    echo "=== Health Check: OK ==="
+else
+    echo "=== Health Check: FAILED (see above) ==="
+fi
+exit $fail

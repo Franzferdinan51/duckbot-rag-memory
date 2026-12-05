@@ -3,7 +3,7 @@
 # The repo + .venv + .env live on ~/Desktop, which launchd blocks for
 # writable file ops (gatekeeper/provenance). Logs go to a safe dir.
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-export HOME="${HOME:-/Users/duckets}"
+export HOME="${HOME:-$(eval echo ~)}"
 export PYTHONUNBUFFERED=1
 
 # Derive BRAIN_DIR from the script location (cross-platform)

@@ -41,6 +41,24 @@ else
     exit 1
 fi
 
+# v0.19.2: reap orphaned sibling servers before starting. Hermes spawns
+# one server per connection over ssh; when a transport dies ungracefully
+# the far-side python can linger parented to init, holding the chroma
+# store (and its sqlite write lock) forever — on 2026-12-05 eight such
+# orphans from Dec 04 were still sitting on Robin. A server whose parent
+# is still alive (a live ssh / plugin) is left untouched; only PPID==1
+# orphans are reaped. Best-effort: reaping never blocks the launch.
+if command -v pgrep >/dev/null 2>&1; then
+    for pid in $(pgrep -f "src\.mcp_server" 2>/dev/null); do
+        [ "$pid" = "$$" ] && continue
+        ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+        if [ "$ppid" = "1" ]; then
+            echo "duckbot-memory-mcp: reaping orphaned mcp_server pid=$pid" >&2
+            kill "$pid" 2>/dev/null || true
+        fi
+    done
+fi
+
 # v0.15.1: append stderr (logs + Python tracebacks) to data/mcp.log so
 # operators can debug segfaults and other failures after the fact. stdout
 # stays on the JSON-RPC channel (Hermes reads it line-by-line) — DO NOT
