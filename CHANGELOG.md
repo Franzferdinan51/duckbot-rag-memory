@@ -4,6 +4,15 @@
 
 ### Added
 
+- Merged the Duck-Memory sidebar plugin into duckbot-brain: the plugin
+  now bundles `dashboard/` (plugin_api, memory_sidebar_core, brain_bridge)
+  and `desktop/plugin.js`, so the memory provider, brain tools and the
+  dashboard sidebar ship and version as one plugin. The sidebar backend
+  reaches the brain only through `src.brain_worker`'s stdio protocol
+  (relayed to the brain daemon over ssh) — it never opens a store.
+  Dashboard surface keeps its `memory-sidebar` name/label (Duck-Memory)
+  so existing routes and the desktop entry are unchanged.
+
 - `scripts/queue-repair.py`: companion to `queue-check.py`. Detects and
   repairs a wedged or stuck `embeddings_queue` — backs up the store, deletes
   only already-applied (stuck) rows, and plants sentinel DELETE rows above the

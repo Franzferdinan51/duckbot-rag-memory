@@ -5,7 +5,7 @@
 #
 # Hermes plugin schema: https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins
 
-version: "0.19.0"
+version: "0.20.0"
 name: duckbot-brain
 type: memory_provider
 description: >
@@ -15,6 +15,10 @@ description: >
   brain_decay_status, brain_search_verbatim, brain_skills_list,
   brain_skills_suggest, brain_skills_promote, and brain_recall_verbatim.
   Auto-fires brain_wake_up on session_start and brain_sync on session_end.
+  Bundles the Duck-Memory dashboard sidebar (dashboard/ + desktop/):
+  overview, built-in file memory, sessions, and a gated Brain view
+  (stats, search, review, remember) served through the brain worker
+  bridge — the dashboard never opens the brain's stores.
 
 author: Franzferdinan51
 homepage: https://github.com/Franzferdinan51/duckbot-rag-memory

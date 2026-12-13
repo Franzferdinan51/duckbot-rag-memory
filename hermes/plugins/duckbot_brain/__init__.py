@@ -245,6 +245,11 @@ class _BridgeBrain:
 
 
 def register(ctx) -> None:
+    # Evict stale dashboard-backend modules so edits to the bundled
+    # Duck-Memory sidebar (dashboard/) are picked up on reload. The
+    # dashboard server loads those files under these synthetic names.
+    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_core", None)
+    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_brain_bridge", None)
     """Register this memory provider with the Hermes plugin context.
 
     Pattern from plugins/memory/{honcho,holographic,bytetherover} — the
