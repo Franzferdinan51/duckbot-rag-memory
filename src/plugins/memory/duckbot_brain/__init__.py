@@ -479,6 +479,26 @@ class DuckBotBrainProvider:
         except Exception:
             pass
 
+    # -- Profile lifecycle ---------------------------------------------------
+    # The brain is a single shared store on Robin reached through the
+    # bridge; nothing is keyed by profile name and there is no per-profile
+    # state to provision, re-key, or back up. These hooks exist so Hermes'
+    # profile create/rename notifications and backup enumeration do not
+    # fail on a missing attribute (this class is duck-typed, not an ABC
+    # subclass, so absent hooks raise AttributeError at the call site).
+
+    def on_profile_created(self, profile_name: str, hermes_home: str) -> None:
+        """No per-profile setup: every profile shares the one brain."""
+        return None
+
+    def on_profile_renamed(self, old_name: str, new_name: str, hermes_home: str) -> None:
+        """Nothing is stored under a profile name, so nothing to re-key."""
+        return None
+
+    def backup_paths(self) -> list:
+        """Provider state lives on Robin, outside HERMES_HOME: nothing to back up."""
+        return []
+
     # -- System prompt -------------------------------------------------------
 
     def system_prompt_block(self) -> str:
