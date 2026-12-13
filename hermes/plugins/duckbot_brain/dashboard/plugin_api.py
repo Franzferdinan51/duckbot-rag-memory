@@ -438,5 +438,7 @@ async def brain_remember(request: Request):
     force_tier = str(payload.get("tier") or "").strip() or None
     if force_tier and force_tier not in _VALID_TIERS:
         raise HTTPException(status_code=400, detail=f"invalid tier: {force_tier}")
-    return await _brain_call(
+    result = await _brain_call(
         "remember", lambda: _bridge().remember(text, source=source, force_tier=force_tier))
+    _cache_clear()  # a write invalidates the cached stats snapshot
+    return result
