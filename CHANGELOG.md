@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `scripts/queue-repair.py`: companion to `queue-check.py`. Detects and
+  repairs a wedged or stuck `embeddings_queue` — backs up the store, deletes
+  only already-applied (stuck) rows, and plants sentinel DELETE rows above the
+  seq frontier so fresh writes are never silently discarded (ISSUES #9/#10/#11).
+  Dry-run by default; `--yes` to apply. Verified end-to-end on 2026-12-13:
+  write → embed → index → recall round-trip returns the planted marker as the
+  top hit.
+
 ## v0.20.4 — Last bare-open read site pinned (2026-12-05)
 
 ### Fixed
