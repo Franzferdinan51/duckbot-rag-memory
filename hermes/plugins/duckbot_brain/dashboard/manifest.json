@@ -3,6 +3,6 @@
   "label": "Duck-Memory",
   "description": "Tabbed memory sidebar for the Hermes desktop app: overview, built-in memory, sessions, and a gated DuckBot RAG Brain view (stats, search, review, remember) on duckbot-brain profiles.",
   "icon": "Database",
-  "version": "0.2.2",
+  "version": "0.21.0",
   "api": "plugin_api.py"
 }

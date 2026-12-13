@@ -5,9 +5,10 @@
 #
 # Hermes plugin schema: https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins
 
-version: "0.20.0"
+version: "0.21.0"
 name: duckbot-brain
 type: memory_provider
+kind: exclusive
 description: >
   DuckBot RAG brain -- 4-tier CoALA-style persistent memory (working,
   episodic, semantic, procedural). Provides brain_wake_up, brain_recall,

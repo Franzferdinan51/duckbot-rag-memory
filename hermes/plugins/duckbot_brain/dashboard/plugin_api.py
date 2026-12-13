@@ -24,6 +24,7 @@ import importlib.util
 import logging
 import sys
 import threading
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -39,6 +40,53 @@ _LOAD_LOCK = threading.Lock()
 _BRAIN_PROVIDER = "duckbot-brain"
 # Tiers the brain accepts for recall/fsrs/decay filters and remember.
 _VALID_TIERS = ("working", "episodic", "semantic", "procedural")
+
+# Small in-process TTL cache for brain stats/ping. The router is already
+# profile-scoped per request, so a module-level single entry per op is fine.
+_CACHE_TTL = 30.0
+_cache: dict = {}
+_cache_lock = threading.Lock()
+
+
+def _cache_get(name: str, now: float = None):
+    now = time.monotonic() if now is None else now
+    with _cache_lock:
+        entry = _cache.get(name)
+        if entry is None:
+            return None
+        ts, data = entry
+        if now - ts >= _CACHE_TTL:
+            return None
+        return data
+
+
+def _cache_put(name: str, data, now: float = None) -> None:
+    now = time.monotonic() if now is None else now
+    with _cache_lock:
+        _cache[name] = (now, data)
+
+
+def _cache_clear() -> None:
+    with _cache_lock:
+        _cache.clear()
+
+
+def _brain_block_from_stats(stats, ping=None):
+    """Compact overview brain block from a stats payload (never raises on
+    odd shapes; missing fields stay None)."""
+    if not isinstance(stats, dict):
+        return None
+    bridge = stats.get("bridge")
+    if bridge is None and isinstance(ping, dict):
+        bridge = ping.get("bridge")
+    return {
+        "chunks": stats.get("vector_chunks"),
+        "entities": stats.get("graph_entities"),
+        "relationships": stats.get("graph_relationships"),
+        "quarantine_pending": stats.get("quarantine_pending"),
+        "bridge": bridge,
+        "bridge_ms": stats.get("bridge_ms"),
+    }
 
 
 def _sibling(name: str, filename: str):
@@ -183,6 +231,30 @@ async def _brain_call(label: str, fn):
         raise HTTPException(status_code=502, detail=f"Brain {label} failed")
 
 
+def _timed_stats():
+    """bridge.stats() with the round-trip measured here as a fallback
+    (the bridge client also stamps bridge_ms; this covers stubs/older
+    workers that do not)."""
+    bridge = _bridge()
+    start = time.perf_counter()
+    result = bridge.stats()
+    if isinstance(result, dict) and "bridge_ms" not in result:
+        result = dict(result)
+        result["bridge_ms"] = int((time.perf_counter() - start) * 1000)
+    return result
+
+
+async def _cached_brain_call(label: str, cache_name: str, fn, fresh: bool):
+    """Serve stats/ping from the 30 s TTL cache unless fresh=1."""
+    if not fresh:
+        hit = _cache_get(cache_name)
+        if hit is not None:
+            return hit
+    result = await _brain_call(label, fn)
+    _cache_put(cache_name, result)
+    return result
+
+
 async def _with_db(label: str, fn, *, empty):
     """Run fn(db) against a read-only store handle without blocking the loop."""
     def _run():
@@ -233,6 +305,21 @@ async def get_overview():
         data["active_provider"] = info["provider"] or "built-in"
         data["profile"] = info["profile"]
         data["is_brain"] = info["is_brain"]
+        data["brain"] = None
+        if info["is_brain"]:
+            # Degrade to brain: null on any brain failure — never fail overview.
+            try:
+                stats = await _cached_brain_call("stats", "stats", _timed_stats, fresh=False)
+                ping = None
+                if isinstance(stats, dict) and stats.get("bridge") is None:
+                    try:
+                        ping = await _cached_brain_call(
+                            "ping", "ping", lambda: _bridge().ping(), fresh=False)
+                    except Exception:  # noqa: BLE001
+                        ping = None
+                data["brain"] = _brain_block_from_stats(stats, ping)
+            except Exception:  # noqa: BLE001
+                data["brain"] = None
     return data
 
 
@@ -264,15 +351,17 @@ async def get_sessions(q: str = "", limit: int = 30):
 # ---------------------------------------------------------------------------
 
 @router.get("/brain/ping")
-async def brain_ping():
+async def brain_ping(fresh: int = 0):
     _require_brain()
-    return await _brain_call("ping", lambda: _bridge().ping())
+    return await _cached_brain_call(
+        "ping", "ping", lambda: _bridge().ping(), fresh=bool(fresh))
 
 
 @router.get("/brain/stats")
-async def brain_stats():
+async def brain_stats(fresh: int = 0):
     _require_brain()
-    return await _brain_call("stats", lambda: _bridge().stats())
+    return await _cached_brain_call(
+        "stats", "stats", _timed_stats, fresh=bool(fresh))
 
 
 @router.get("/brain/recall")

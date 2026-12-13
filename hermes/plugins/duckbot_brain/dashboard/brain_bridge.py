@@ -23,6 +23,7 @@ import logging
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -103,6 +104,19 @@ def _bridge_host() -> str:
     return ""
 
 
+def _worker_env(base: Optional[dict] = None) -> dict:
+    """Environment for the spawned worker. Single-opener is unconditional:
+    DUCKBOT_BRAIN_DATA_DIR is ALWAYS removed, even when the gateway
+    environment carries it — its presence would make src.brain_worker open a
+    LOCAL store instead of relaying to the daemon over ssh."""
+    env = dict(os.environ if base is None else base)
+    env.pop("PYTHONPATH", None)  # the venv is self-contained
+    env.pop("DUCKBOT_BRAIN_DATA_DIR", None)
+    env.setdefault("DUCKBOT_EMBEDDING", "lmstudio")
+    env["PYTHONUNBUFFERED"] = "1"
+    return env
+
+
 class _WorkerClient:
     """One persistent brain-worker subprocess, strict request/response."""
 
@@ -117,12 +131,7 @@ class _WorkerClient:
     def start(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
             return
-        env = dict(os.environ)
-        env.pop("PYTHONPATH", None)  # the venv is self-contained
-        env.setdefault("DUCKBOT_EMBEDDING", "lmstudio")
-        env["PYTHONUNBUFFERED"] = "1"
-        # Keep bridge mode: do NOT set DUCKBOT_BRAIN_DATA_DIR (that would make
-        # the worker open a local store instead of relaying to the daemon).
+        env = _worker_env()
         log_path = Path(self._root) / "data" / "hermes-sidebar-brain-worker.log"
         try:
             log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -280,7 +289,7 @@ def _norm_row(row: Any) -> dict:
     out = {
         "id": row.get("chunk_id") or row.get("id") or "",
         "text": text,
-        "tier": row.get("tier") or None,
+        "tier": row.get("tier") or md.get("tier") or None,
         "importance": _num(row.get("importance", md.get("importance"))),
         "score": _num(row.get("score")),
         "source_path": row.get("source_path") or md.get("source_path") or "",
@@ -330,7 +339,12 @@ def ping() -> dict:
 
 
 def stats() -> dict:
-    return call("stats") or {}
+    start = time.perf_counter()
+    result = call("stats") or {}
+    if isinstance(result, dict):
+        result = dict(result)
+        result["bridge_ms"] = int((time.perf_counter() - start) * 1000)
+    return result
 
 
 def recall(query: str, k: int = 8, tier: Optional[str] = None) -> dict:

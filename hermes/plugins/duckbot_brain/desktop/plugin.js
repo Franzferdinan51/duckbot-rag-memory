@@ -44,6 +44,9 @@ const locales = {
       statRelationships: 'Relationships', statActive: 'Active relationships', statBlocks: 'Blocks',
       statQuarantine: 'Quarantine pending', byTier: 'Chunks by tier',
       bridgeLocal: 'Bridge: local worker', bridgeRemote: ssh => 'Bridge: daemon over ssh (' + ssh + ')',
+      brainTitle: 'DuckBot brain', refresh: 'Refresh',
+      updatedAgo: seconds => 'Updated ' + seconds + (seconds === 1 ? 's' : 's') + ' ago',
+      copyText: 'Copy text', copied: 'Copied',
       wakeUp: 'Wake-up digest', wakeBlocks: 'blocks', wakeEntities: 'top entities',
       fsrsDue: 'FSRS due', truncated: 'Digest truncated by the wake-up deadline',
       hybrid: 'Hybrid', verbatim: 'Verbatim',
@@ -57,9 +60,11 @@ const locales = {
       decayedByTier: 'Decay by tier', decayed: 'Decayed', asOf: 'As of',
       rememberTitle: 'Remember something', rememberPlaceholder: 'What should the agent remember?',
       rememberSubmit: 'Remember', rememberPending: 'Remembering…',
-      rememberHint: 'Stored through the brain’s own write path. Pick a tier or let the brain decide.',
+      rememberHint: 'Stored through the brain’s quarantine-aware write path. Pick a tier.',
       tierAuto: 'Auto',
       rememberOk: label => 'Stored: ' + label,
+      rememberOkTiered: label => 'Stored (' + label + ') through the brain’s quarantine-aware path.',
+      charCount: count => count + ' / 20,000 characters', tooLong: 'Over the 20,000 character cap.',
       rememberRateLimited: 'Rate limited by the brain — try again shortly.',
       rememberFailed: 'The brain rejected or quarantined this write.',
       rememberError: 'Could not store that in the brain.',
@@ -92,6 +97,9 @@ const locales = {
       statRelationships: '关系', statActive: '活跃关系', statBlocks: '区块',
       statQuarantine: '隔离待审', byTier: '各层块数',
       bridgeLocal: '桥接：本地 worker', bridgeRemote: ssh => '桥接：ssh 守护进程（' + ssh + '）',
+      brainTitle: 'DuckBot 大脑', refresh: '刷新',
+      updatedAgo: seconds => '已于 ' + seconds + ' 秒前更新',
+      copyText: '复制文本', copied: '已复制',
       wakeUp: '唤醒摘要', wakeBlocks: '个区块', wakeEntities: '主要实体',
       fsrsDue: 'FSRS 待复习', truncated: '摘要因唤醒截止时间截断',
       hybrid: '混合', verbatim: '逐字',
@@ -105,9 +113,11 @@ const locales = {
       decayedByTier: '各层衰减', decayed: '已衰减', asOf: '截至',
       rememberTitle: '记一点东西', rememberPlaceholder: '希望智能体记住什么？',
       rememberSubmit: '记住', rememberPending: '正在记住…',
-      rememberHint: '通过大脑自身的写入路径存储。可选择层级，或交给大脑决定。',
+      rememberHint: '通过大脑的隔离感知写入路径存储。请选择层级。',
       tierAuto: '自动',
       rememberOk: label => '已存储：' + label,
+      rememberOkTiered: label => '已存储（' + label + '），经大脑隔离感知写入路径。',
+      charCount: count => count + ' / 20,000 字符', tooLong: '超过 20,000 字符上限。',
       rememberRateLimited: '大脑限流，请稍后再试。',
       rememberFailed: '大脑拒绝或隔离了这次写入。',
       rememberError: '无法存储到大脑。',
@@ -175,6 +185,15 @@ function Overview({ data }) {
       jsx(StatCard, { label: t('statSessions'), value: stat(data.session_count), key: 'sessions' }),
       jsx(StatCard, { label: t('statProvider'), value: data.active_provider || t('none'), key: 'provider' }),
     ] }),
+    data.brain && jsxs('section', { className: 'space-y-3', children: [
+      jsx('h2', { className: 'text-base font-semibold', children: t('brain.brainTitle') }),
+      jsx('div', { className: 'grid grid-cols-2 sm:grid-cols-4 gap-3', children: [
+        jsx(StatCard, { label: t('brain.statVector'), value: stat(data.brain.chunks), key: 'brain-chunks' }),
+        jsx(StatCard, { label: t('brain.statEntities'), value: stat(data.brain.entities), key: 'brain-entities' }),
+        jsx(StatCard, { label: t('brain.statRelationships'), value: stat(data.brain.relationships), key: 'brain-rels' }),
+        jsx(StatCard, { label: t('brain.statQuarantine'), value: stat(data.brain.quarantine_pending), key: 'brain-quarantine' }),
+      ] }),
+    ] }),
     jsx('section', { className: 'space-y-3', children: [
       jsx('h2', { className: 'text-base font-semibold', children: t('recentSessions') }),
       data.recent_sessions?.length
@@ -227,8 +246,17 @@ function SessionsTab({ data, search, setSearch }) {
   ] });
 }
 // -- DuckBot brain (mounted only when the profile uses duckbot-brain) --------
-function BrainResultRow({ row }) {
+function BrainResultRow({ row, alwaysTier = false }) {
   const t = usePluginI18n(ID);
+  const [copied, setCopied] = useState(false);
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(row.text || '');
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
   const meta = [];
   if (typeof row.score === 'number') meta.push(t('brain.score') + ' ' + row.score.toFixed(2));
   if (typeof row.importance === 'number') meta.push(t('brain.importance') + ' ' + row.importance.toFixed(2));
@@ -237,11 +265,15 @@ function BrainResultRow({ row }) {
   if (typeof row.urgency === 'number') meta.push(t('brain.urgency') + ' ' + row.urgency.toFixed(2));
   return jsxs('div', { className: 'rounded-lg border border-(--ui-stroke-tertiary) p-3 space-y-1', children: [
     jsxs('div', { className: 'flex flex-wrap items-center gap-2', children: [
-      jsx('span', { className: 'inline-block rounded-full border border-(--ui-stroke-tertiary) px-2 py-0.5 text-[10px] uppercase tracking-wide text-(--ui-text-tertiary)',
-        children: brainTier(t, row.tier) }),
+      (alwaysTier || row.tier)
+        ? jsx('span', { className: 'inline-block rounded-full border border-(--ui-stroke-tertiary) px-2 py-0.5 text-[10px] uppercase tracking-wide text-(--ui-text-tertiary)',
+            children: brainTier(t, row.tier) })
+        : null,
       row.source_path
         ? jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary) break-all', children: row.source_path })
         : null,
+      jsx('div', { className: 'min-w-0 flex-1' }),
+      action(copied ? t('brain.copied') : t('brain.copyText'), copyText, { key: 'copy' }),
     ] }),
     jsx('p', { className: 'whitespace-pre-wrap break-words', children: row.text }),
     meta.length ? jsx('p', { className: 'text-xs text-(--ui-text-tertiary)', children: meta.join(' · ') }) : null,
@@ -249,7 +281,14 @@ function BrainResultRow({ row }) {
 }
 function BrainStatsView({ useRead }) {
   const t = usePluginI18n(ID);
-  const statsQ = useRead('/brain/stats');
+  const [freshTick, setFreshTick] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
+  const statsPath = freshTick ? '/brain/stats?fresh=1&tick=' + freshTick : '/brain/stats';
+  const statsQ = useRead(statsPath);
   const pingQ = useRead('/brain/ping');
   const wakeQ = useRead('/brain/wake_up?k=8');
   if (statsQ.isPending) return jsx(Pending, {});
@@ -257,6 +296,9 @@ function BrainStatsView({ useRead }) {
     title: t('brain.unavailable'), description: t('brain.unavailableDesc') });
   const s = statsQ.data || {};
   const byTier = s.vector_by_tier || {};
+  const tierTotal = BRAIN_TIERS.reduce((sum, tier) => sum + (typeof byTier[tier] === 'number' ? byTier[tier] : 0), 0);
+  const updatedAt = statsQ.dataUpdatedAt || now;
+  const updatedSecs = Math.max(0, Math.floor((now - updatedAt) / 1000));
   const wake = wakeQ.data || null;
   const bridge = pingQ.data || null;
   return jsxs('div', { className: 'space-y-5', children: [
@@ -266,17 +308,32 @@ function BrainStatsView({ useRead }) {
       jsx(StatCard, { label: t('brain.statRelationships'), value: stat(s.graph_relationships), key: 'rels' }),
       jsx(StatCard, { label: t('brain.statBlocks'), value: stat(s.blocks), key: 'blocks' }),
     ] }),
-    jsx('div', { className: 'flex flex-wrap items-center gap-2 text-xs text-(--ui-text-tertiary)', children: [
-      jsx('span', { children: t('brain.byTier') + ':' }),
-      BRAIN_TIERS.map(tier => jsx('span', { key: tier,
-        className: 'rounded-full border border-(--ui-stroke-tertiary) px-2 py-0.5',
-        children: brainTier(t, tier) + ' ' + stat(byTier[tier]) })),
-      jsx('span', { children: t('brain.statActive') + ' ' + stat(s.graph_active_relationships) }),
-      jsx('span', { children: t('brain.statQuarantine') + ' ' + stat(s.quarantine_pending) }),
+    jsxs('div', { className: 'space-y-2', children: [
+      jsx('div', { className: 'flex flex-wrap items-center gap-2', children: [
+        jsx('h2', { className: 'text-base font-semibold', children: t('brain.byTier') }),
+        jsx('div', { className: 'min-w-0 flex-1' }),
+        jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: t('brain.updatedAgo', updatedSecs) }),
+        action(t('brain.refresh'), () => setFreshTick(tick => tick + 1), { key: 'refresh' }),
+      ] }),
+      jsx('ul', { className: 'space-y-2', children: BRAIN_TIERS.map(tier => {
+        const count = typeof byTier[tier] === 'number' ? byTier[tier] : 0;
+        const widthPct = tierTotal > 0 ? Math.round((count / tierTotal) * 100) : 0;
+        return jsxs('li', { className: 'flex items-center gap-2 text-xs', children: [
+          jsx('span', { className: 'w-24 shrink-0 font-medium', children: brainTier(t, tier) }),
+          jsx('div', { className: 'min-w-0 flex-1 h-2 rounded-full border border-(--ui-stroke-tertiary) overflow-hidden', children:
+            jsx('div', { className: 'h-full bg-(--ui-text-secondary)', style: { width: widthPct + '%' } }) }),
+          jsx('span', { className: 'shrink-0 text-(--ui-text-tertiary)', children: stat(count) }),
+        ] }, tier);
+      }) }),
+      jsxs('p', { className: 'flex flex-wrap gap-2 text-xs text-(--ui-text-tertiary)', children: [
+        jsx('span', { children: t('brain.statActive') + ' ' + stat(s.graph_active_relationships) }),
+        jsx('span', { children: t('brain.statQuarantine') + ' ' + stat(s.quarantine_pending) }),
+      ] }),
     ] }),
     bridge && jsx('p', { className: 'text-xs text-(--ui-text-tertiary)', children:
       (bridge.bridge ? t('brain.bridgeRemote', bridge.daemon_ssh) : t('brain.bridgeLocal'))
-      + (bridge.chromadb ? ' · chromadb ' + bridge.chromadb : '') }),
+      + (bridge.chromadb ? ' · chromadb ' + bridge.chromadb : '')
+      + (typeof s.bridge_ms === 'number' ? ' · ' + s.bridge_ms + ' ms' : '') }),
     wake && jsxs('section', { className: 'space-y-3', children: [
       jsx('h2', { className: 'text-base font-semibold', children: t('brain.wakeUp') }),
       wake.memories?.length
@@ -323,7 +380,7 @@ function BrainSearchView({ useRead }) {
               title: t('brain.unavailable'), description: t('brain.unavailableDesc') })
           : rows.length
             ? jsx('ul', { className: 'space-y-2 max-h-[60vh] overflow-y-auto pr-1', children: rows.map((row, i) =>
-                jsx(BrainResultRow, { row }, row.id || i)) })
+                jsx(BrainResultRow, { row, alwaysTier: mode === 'hybrid' }, row.id || i)) })
             : jsx(EmptyState, { title: t('brain.noResults') }),
   ] });
 }
@@ -380,9 +437,10 @@ function BrainReviewView({ useRead }) {
 function BrainRememberView({ post, invalidate }) {
   const t = usePluginI18n(ID);
   const [text, setText] = useState('');
-  const [tier, setTier] = useState('');
+  const [tier, setTier] = useState('episodic');
+  const [submittedTier, setSubmittedTier] = useState('episodic');
   const mutation = useMutation({
-    mutationFn: () => post('/brain/remember', { text: text.trim(), tier: tier || undefined }),
+    mutationFn: () => post('/brain/remember', { text: text.trim(), tier }),
     onSuccess: () => { setText(''); invalidate(); },
   });
   const result = mutation.data;
@@ -391,9 +449,9 @@ function BrainRememberView({ post, invalidate }) {
     feedback = jsx(ErrorState, { title: t('brain.rememberError'),
       description: mutation.error?.message ? String(mutation.error.message).slice(0, 300) : undefined });
   } else if (result && result.stored) {
-    const label = brainTier(t, result.tier) + ' · ' + (result.chunk_id || '')
+    const label = brainTier(t, submittedTier || result.tier) + ' · ' + (result.chunk_id || '')
       + (typeof result.duration_ms === 'number' ? ' · ' + result.duration_ms + ' ms' : '');
-    feedback = jsx('p', { className: 'text-xs', children: t('brain.rememberOk', label) });
+    feedback = jsx('p', { className: 'text-xs', children: t('brain.rememberOkTiered', label) });
   } else if (result && result.rate_limited) {
     feedback = jsx('p', { role: 'alert', className: 'text-xs', children: t('brain.rememberRateLimited') });
   } else if (result) {
@@ -405,12 +463,14 @@ function BrainRememberView({ post, invalidate }) {
     jsx(Textarea, { value: text, onChange: e => setText(e.target.value), rows: 4,
       placeholder: t('brain.rememberPlaceholder'), 'aria-label': t('brain.rememberPlaceholder') }),
     jsxs('div', { className: 'flex flex-wrap items-center gap-2', children: [
-      action(t('brain.tierAuto'), () => setTier(''), { key: 'auto', variant: tier === '' ? 'secondary' : 'outline', 'aria-pressed': tier === '' }),
       BRAIN_TIERS.map(value => action(brainTier(t, value), () => setTier(value),
         { key: value, variant: tier === value ? 'secondary' : 'outline', 'aria-pressed': tier === value })),
       jsx('div', { className: 'min-w-0 flex-1' }),
-      jsx(Button, { type: 'button', variant: 'secondary', disabled: !text.trim() || mutation.isPending,
-        onClick: () => mutation.mutate(),
+      jsx('span', { role: text.length > 20000 ? 'alert' : undefined,
+        className: 'text-xs text-(--ui-text-tertiary)',
+        children: t('brain.charCount', text.length) + (text.length > 20000 ? ' · ' + t('brain.tooLong') : '') }),
+      jsx(Button, { type: 'button', variant: 'secondary', disabled: !text.trim() || text.length > 20000 || mutation.isPending,
+        onClick: () => { setSubmittedTier(tier); mutation.mutate(); },
         children: mutation.isPending ? t('brain.rememberPending') : t('brain.rememberSubmit') }),
     ] }),
     feedback,

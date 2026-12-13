@@ -21,6 +21,30 @@
   write → embed → index → recall round-trip returns the planted marker as the
   top hit.
 
+## [0.21.0] — Duck-Memory sidebar enhancements (2026-12-13)
+
+### Fixed
+
+- Single-opener is now unconditional in the dashboard bridge: the worker
+  environment always strips `DUCKBOT_BRAIN_DATA_DIR`, even when the gateway
+  environment carries it, so `src.brain_worker` can never open a local store
+  instead of relaying to the daemon over ssh. Regression test added.
+
+### Added
+
+- Backend: 30 s in-process TTL cache for brain stats/ping (`fresh=1`
+  bypasses), `bridge_ms` round-trip latency on the stats response, and a
+  compact `brain` block on `/overview` for duckbot-brain profiles (null
+  otherwise, and null — never an error — when the brain is unreachable).
+- UI: proportional tier-distribution bars with counts, a Refresh button
+  (`fresh=1`) with an "updated Xs ago" label, bridge latency on the bridge
+  line, an overview brain strip, tier badges plus copy-text buttons on brain
+  search/verbatim results, and a remember form with a tier picker (default
+  episodic), a live 20,000-character counter, and a success message naming
+  the chosen tier and the quarantine-aware write path. Both locales (en/zh).
+- `plugin.yaml` gains `kind: exclusive` (the value Hermes'
+  PluginManifest parser assigns memory providers); `type:` kept.
+
 ## v0.20.4 — Last bare-open read site pinned (2026-12-05)
 
 ### Fixed

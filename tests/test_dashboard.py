@@ -169,6 +169,124 @@ def test_dashboard_to_dict_serializable(isolated_paths):
     assert "DuckBot" not in s  # Just sanity
 
 
+def _load_dashboard_module(filename, mod_name):
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / "hermes/plugins/duckbot_brain/dashboard" / filename
+    # Unique-ish names avoid clashing with host-loaded siblings.
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_worker_env_strips_data_dir(monkeypatch):
+    """Regression (v0.21.0): spawned worker env must never carry
+    DUCKBOT_BRAIN_DATA_DIR, even when the parent env sets it — otherwise
+    src.brain_worker opens a LOCAL store instead of relaying to the daemon."""
+    bridge = _load_dashboard_module("brain_bridge.py", "duckbot_brain_bridge_test")
+    monkeypatch.setenv("DUCKBOT_BRAIN_DATA_DIR", "/tmp/some-local-brain")
+    env = bridge._worker_env()
+    assert "DUCKBOT_BRAIN_DATA_DIR" not in env
+
+    # And the env actually handed to Popen at spawn time.
+    captured = {}
+
+    class _FakeProc:
+        def poll(self):
+            return None
+
+    def fake_popen(args, **kwargs):
+        captured["args"] = args
+        captured["env"] = kwargs.get("env")
+        return _FakeProc()
+
+    monkeypatch.setattr(bridge.subprocess, "Popen", fake_popen)
+    client = bridge._WorkerClient("/tmp", "/tmp/python")
+    # Avoid touching the log file under the fake root.
+    monkeypatch.setattr(bridge.Path, "mkdir", lambda self, **kw: None)
+    client.start()
+    assert captured["env"] is not None
+    assert "DUCKBOT_BRAIN_DATA_DIR" not in captured["env"]
+    assert args_ok(captured["args"])
+
+
+def args_ok(args):
+    return args and "src.brain_worker" in args
+
+
+def test_dashboard_api_cache_and_overview_brain(monkeypatch):
+    """v0.21.0: 30s TTL cache for stats/ping, fresh=1 bypass, bridge_ms,
+    and the overview brain block degrading to null on brain failure."""
+    import asyncio as _asyncio
+
+    api = _load_dashboard_module("plugin_api.py", "duckbot_dashboard_api_test")
+    bridge = api._bridge()
+    api._cache_clear()
+
+    calls = {"stats": 0, "ping": 0}
+
+    class _StubBridge:
+        BrainUnavailable = bridge.BrainUnavailable
+
+        def stats(self):
+            calls["stats"] += 1
+            return {"vector_chunks": 10, "graph_entities": 3,
+                    "graph_relationships": 4, "quarantine_pending": 1,
+                    "vector_by_tier": {"episodic": 10}}
+
+        def ping(self):
+            calls["ping"] += 1
+            return {"pong": True, "bridge": True, "daemon_ssh": "host", "chromadb": "0.5.23"}
+
+    stub = _StubBridge()
+    monkeypatch.setattr(api, "_bridge", lambda: stub)
+    monkeypatch.setattr(api, "_active_profile_info",
+                        lambda: {"provider": "duckbot-brain", "is_brain": True, "profile": "default"})
+
+    async def _fake_with_db(label, fn, *, empty):
+        return dict(empty)
+
+    monkeypatch.setattr(api, "_with_db", _fake_with_db)
+
+    # Cache: two calls -> one bridge round-trip; fresh=1 -> another.
+    first = _asyncio.run(api.brain_stats())
+    second = _asyncio.run(api.brain_stats())
+    assert calls["stats"] == 1
+    assert first == second
+    assert isinstance(first.get("bridge_ms"), int)
+    _asyncio.run(api.brain_stats(fresh=1))
+    assert calls["stats"] == 2
+
+    # Overview: brain block present for duckbot-brain, null otherwise.
+    overview = _asyncio.run(api.get_overview())
+    assert overview["brain"]["chunks"] == 10
+    assert overview["brain"]["entities"] == 3
+    assert overview["brain"]["relationships"] == 4
+    assert overview["brain"]["quarantine_pending"] == 1
+    assert overview["brain"]["bridge"] is True
+
+    monkeypatch.setattr(api, "_active_profile_info",
+                        lambda: {"provider": "built-in", "is_brain": False, "profile": "default"})
+    overview2 = _asyncio.run(api.get_overview())
+    assert overview2["brain"] is None
+
+    # Brain failure degrades to brain: null, overview still succeeds.
+    class _FailingBridge(_StubBridge):
+        def stats(self):
+            raise bridge.BrainUnavailable("down")
+
+        def ping(self):
+            raise bridge.BrainUnavailable("down")
+
+    api._cache_clear()
+    monkeypatch.setattr(api, "_bridge", lambda: _FailingBridge())
+    monkeypatch.setattr(api, "_active_profile_info",
+                        lambda: {"provider": "duckbot-brain", "is_brain": True, "profile": "default"})
+    overview3 = _asyncio.run(api.get_overview())
+    assert overview3["brain"] is None
+
+
 def test_dashboard_summary_ignores_old_events(isolated_paths):
     """Events older than 24h should not count in last_24h_stats."""
     import time
