@@ -21,6 +21,16 @@
   write → embed → index → recall round-trip returns the planted marker as the
   top hit.
 
+## [0.21.1] - 2026-12-13
+
+### Fixed
+- Provider now implements the Hermes profile-lifecycle hooks
+  (on_profile_created, on_profile_renamed) and backup_paths. The class is
+  duck-typed, so the missing on_profile_created raised AttributeError in
+  the gateway error log whenever a profile selecting duckbot-brain was
+  created (e.g. the miner profile). The brain is a single shared store,
+  so the hooks are documented no-ops.
+
 ## [0.21.0] — Duck-Memory sidebar enhancements (2026-12-13)
 
 ### Fixed

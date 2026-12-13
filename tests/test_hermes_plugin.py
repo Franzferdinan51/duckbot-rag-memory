@@ -504,3 +504,15 @@ def test_on_session_end_rejects_ultra_short_noise(provider, fake_brain):
     out = provider.on_session_end(messages)
     assert out is None
     fake_executor.submit.assert_not_called()
+
+
+def test_profile_lifecycle_hooks_exist_and_are_safe():
+    """Hermes calls on_profile_created/on_profile_renamed on profile
+    create/rename and backup_paths during backup. The provider is
+    duck-typed, so a missing hook raises AttributeError at the call site
+    (seen in errors.log when the miner profile was created). The brain is
+    shared, so the hooks are no-ops — but they must exist and not raise."""
+    p = DuckBotBrainProvider()
+    assert p.on_profile_created('some-profile', '/tmp/hermes-home') is None
+    assert p.on_profile_renamed('old', 'new', '/tmp/hermes-home') is None
+    assert p.backup_paths() == []
