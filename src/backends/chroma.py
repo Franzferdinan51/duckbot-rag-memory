@@ -620,7 +620,6 @@ class ChromaBackend(VectorBackend):
             # On-disk size: walk the per-collection dir.
             size_bytes = 0
             try:
-                import shutil
                 col_dir = self._persist_dir
                 # The collection UUID dir is named after the chroma
                 # internal id; resolve it from the client.

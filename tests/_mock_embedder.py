@@ -1,9 +1,7 @@
 """Mock embedder for tests that don't need real embeddings."""
 
-import asyncio
 import hashlib
 import math
-from typing import Any
 
 
 def _hash_to_vec(text: str, dim: int = 384) -> list[float]:

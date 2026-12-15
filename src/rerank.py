@@ -584,7 +584,7 @@ def rerank(
         #    — it just stops waiting for it. The hung thread may keep
         #    consuming memory but the brain_sync cron is no longer
         #    blocked on it.
-        from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+        from concurrent.futures import TimeoutError as FuturesTimeoutError
         score_timeout = float(os.environ.get("DUCKBOT_RERANK_TIMEOUT", "30"))
         try:
             future = _SCORE_EXECUTOR.submit(be.score, query, docs)

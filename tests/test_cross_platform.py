@@ -351,8 +351,8 @@ def test_no_hardcoded_absolute_paths_in_scripts():
         if pattern.search(text):
             offenders.append(str(p.relative_to(ROOT)))
     assert not offenders, (
-        f"Hardcoded /Users/<user>/ paths found (must use template placeholders "
-        f"or git-relative paths):\n" + "\n".join(offenders)
+        "Hardcoded /Users/<user>/ paths found (must use template placeholders "
+        "or git-relative paths):\n" + "\n".join(offenders)
     )
 
 
@@ -367,7 +367,6 @@ def test_plist_is_a_template():
 
 def test_plist_substitution_round_trip():
     """sed substitution replaces __REPO_ROOT__ with any path."""
-    import re
     p = Path(ROOT) / "scripts" / "com.duckbot.memory-watcher.plist"
     text = p.read_text(encoding="utf-8")
     fake_root = "/tmp/fake/repo/path"
@@ -414,7 +413,7 @@ def test_no_os_path_join_in_src():
         for i, line in enumerate(text.splitlines(), 1):
             if "os.path.join" in line and not line.strip().startswith("#"):
                 offenders.append(f"{path.relative_to(ROOT)}:{i}: {line}")
-    assert not offenders, f"os.path.join found in src/:\n" + "\n".join(offenders)
+    assert not offenders, "os.path.join found in src/:\n" + "\n".join(offenders)
 
 
 # -----------------------------------------------------------------------------

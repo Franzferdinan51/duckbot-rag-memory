@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.connectors.base import Brain, BrainStats
+from src.connectors.base import Brain
 from src.connectors import hermes
 from src.connectors.brain_tools import handle, TOOL_DEFINITIONS
 from tests._mock_embedder import MockEmbeddings
@@ -448,7 +448,6 @@ def test_hermes_cli_shim_help(capsys):
     assert "recall" in captured.out
 
 
-import time
 
 
 def test_connector_routes_brain_update():

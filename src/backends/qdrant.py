@@ -16,7 +16,7 @@ Pattern source: MemPalace's `backends/qdrant.py` (MIT, stub pattern).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Optional
 
 from .base import BackendStats, VectorBackend, VectorHit
 

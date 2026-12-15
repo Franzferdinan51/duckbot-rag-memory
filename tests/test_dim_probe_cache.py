@@ -21,12 +21,8 @@ These tests confirm:
 
 from __future__ import annotations
 
-import asyncio
 import sys
-import tempfile
-import shutil
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 

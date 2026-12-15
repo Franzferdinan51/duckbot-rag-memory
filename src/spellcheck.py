@@ -24,7 +24,6 @@ Usage:
 from __future__ import annotations
 
 import re
-from typing import Iterable
 
 
 # Common English typos → correct. Hand-curated from the most frequent
@@ -74,7 +73,6 @@ COMMON_TYPOS: dict[str, str] = {
     "mesage": "message",
     "mesages": "messages",
     "messsage": "message",
-    "wether": "whether",
     "sytem": "system",
     "sytems": "systems",
     "appliction": "application",
@@ -94,10 +92,8 @@ COMMON_TYPOS: dict[str, str] = {
     "succesfully": "successfully",
     "happend": "happened",
     "happends": "happens",
-    "wether": "whether",
     "loosing": "losing",
     "loose": "lose",  # disambiguate: only the verb form; "loose" the adj stays
-    "alot": "a lot",
     "thats": "that's",  # we DON'T fix "thats" since it's a valid informal contraction
     # Tech-specific
     "dockerfile": "Dockerfile",

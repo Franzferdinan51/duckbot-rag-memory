@@ -15,9 +15,7 @@ Tests:
 # duckbot-secret-scan: allowlist-file
 from __future__ import annotations
 
-import os
 import sys
-import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -29,7 +27,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.backends import (  # noqa: E402
-    _REGISTRY,
     get_backend,
     list_backends,
 )
@@ -343,7 +340,7 @@ def test_chroma_add_chunks_batches_writes(tmp_path, monkeypatch):
     """Verify add_chunks splits a large ingest into multiple coll.add
     calls. We patch the collection's add to count invocations.
     (v0.19.2: writes are delete-then-add, never upsert — see ISSUES #10.)"""
-    from src.backends.chroma import ChromaBackend, ChromaBackend as CB
+    from src.backends.chroma import ChromaBackend
     backend = ChromaBackend(persist_dir=tmp_path / "chroma")
 
     coll = backend._collections["semantic"]

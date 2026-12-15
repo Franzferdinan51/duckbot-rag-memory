@@ -79,7 +79,6 @@ def test_watcher_polling_handler_run_is_driven():
     """PollingHandler.run is a coroutine; the start path must run it, not
     return it. We verify by constructing one and confirming asyncio.run works
     and does not leak a coroutine when awaited once."""
-    import asyncio
     import inspect
     from src.watcher import PollingHandler
 
@@ -117,7 +116,6 @@ def test_vacuum_runs_in_autocommit(tmp_path):
 
 def test_forget_returns_false_for_unknown_id():
     """forget() must return False when no chunk with that id exists."""
-    import asyncio
     from src.memory import Memory
     from src.tier import Tier
 
@@ -150,7 +148,6 @@ def test_forget_returns_false_for_unknown_id():
 
 def test_forget_returns_true_for_known_id():
     """forget() must return True when a chunk with that id existed."""
-    import asyncio
     from src.memory import Memory
     from src.tier import Tier
 
@@ -261,7 +258,6 @@ def test_rerank_score_works_inside_running_loop():
     """LMStudioBackend.score used asyncio.run() from inside a running loop,
     which raises RuntimeError. The fix runs the coroutine on a worker thread."""
     import asyncio
-    import inspect
     from src.rerank import LMStudioBackend
     # We can't hit LM Studio in a test, but we can confirm the sync wrapper's
     # logic by exercising it with a stubbed _score_async and a running loop.
@@ -333,15 +329,14 @@ def test_query_promotes_candidates_after_phases():
     decay / rerank / tier_priors / fsrs could only reorder — they could not
     promote a candidate that ranked outside the original top-k window.
     The fix truncates AFTER all optional phases."""
-    import asyncio
-    from src.query import hybrid_query, QueryResult
+    from src.query import QueryResult
     from unittest.mock import AsyncMock, MagicMock
 
     store = MagicMock()
     store.mark_queried = MagicMock()
 
     # 6 candidates with rrf_scores outside the top-3 in the original ranking.
-    candidates = [
+    _candidates = [
         QueryResult(chunk_id=f"c{i}", text=f"text {i}", metadata={}, tier="episodic",
                     rrf_score=0.1 * (6 - i), vector_rank=i + 1, bm25_rank=None,
                     vector_distance=0.5, bm25_hits=None)
@@ -540,9 +535,7 @@ def test_fsrs_review_queue_includes_fresh_chunks():
     fsrs_last_review_ts AND fsrs_stability_days, making the queue
     permanently empty on a fresh corpus. Fix: fall back to ingested_at
     and default stability."""
-    import asyncio
     from src.connectors.base import Brain, RecallResult
-    from src.tier import Tier
 
     brain = Brain.__new__(Brain)  # don't init
 
@@ -583,7 +576,6 @@ def test_tier_priors_does_not_mutate_input():
     """tier_priors.maybe_apply_tier_priors used to setattr on the input
     objects, contradicting its docstring. Fix: clone before mutating."""
     from src.tier_priors import maybe_apply_tier_priors
-    from types import SimpleNamespace
 
     class R:
         chunk_id = "x"
@@ -658,7 +650,7 @@ def test_recall_verbatim_returns_typed_dataclass():
 def test_blocks_stats_bounds_names_list():
     """blocks.stats() should cap the block_names list and flag truncation."""
     from src.blocks import BlockStore
-    import tempfile, pathlib
+    import pathlib
     p = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
     s = BlockStore(path=p)
     for i in range(75):
@@ -1179,7 +1171,7 @@ def test_graph_bitemporal_query_known_at():
     """Graph.query_known_at must filter by recorded_from/recorded_until
     (when WE knew) — separate from query_active's valid_from/valid_until
     (when it was true in the world)."""
-    import tempfile, pathlib
+    import pathlib
     from src.graph import Graph
     p = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
     g = Graph(path=p)
@@ -1562,7 +1554,6 @@ def test_fsrs_default_w20_respects_env(monkeypatch):
     DUCKBOT_FSRS_W20 env var at import time. Since the module is
     already imported, we exercise the fallback logic instead by
     checking the current value is a positive float."""
-    import importlib
     from src import fsrs
     # Whatever the env var was at import time, DEFAULT_W20 should be a
     # sane positive float. The fallback is 0.9; if DUCKBOT_FSRS_W20 is
@@ -2025,7 +2016,7 @@ def test_consolidate_extraction_no_agent_facts_uses_regex(monkeypatch):
 def test_graph_cognify_dedupes_relationships_and_aliases():
     """graph_cognify must find + merge duplicate (source, target, label)
     relationships and duplicate aliases. Public-domain graph dedup."""
-    import tempfile, pathlib, time
+    import pathlib
     from src.graph import Graph
 
     p = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
@@ -2098,7 +2089,7 @@ def test_graph_cognify_dedupes_relationships_and_aliases():
 def test_graph_reconcile_deletes_orphans_and_self_loops():
     """graph_reconcile must delete orphan relationships (source or target
     entity missing) and self-loops (source == target)."""
-    import tempfile, pathlib
+    import pathlib
     from src.graph import Graph
 
     p = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
@@ -2396,7 +2387,7 @@ def test_brain_inspect_returns_consolidated_view():
     an entity into one dict. Smoke test that the keys exist and
     'entity' is echoed back."""
     from src.connectors.base import Brain
-    import tempfile, pathlib
+    import pathlib
     brain = Brain.__new__(Brain)
     brain.graph_path = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
     brain.blocks_path = pathlib.Path(tempfile.mkstemp(suffix='.db')[1])
@@ -2418,7 +2409,6 @@ def test_cmd_reset_wipes_persist_dir(tmp_path, monkeypatch):
     stale segment files remain on disk carrying a mismatched schema that
     causes 'metadata segment reader: column 0 mismatched types' on the
     next ingest."""
-    import shutil
     from src import cli
 
     fake_chroma_dir = tmp_path / "fake_chroma"

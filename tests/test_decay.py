@@ -7,14 +7,12 @@ Pattern: same as test_rerank.py. Pure-math tests with mock QueryResult objects.
 from __future__ import annotations
 
 import math
-import os
 import time
 
 import pytest
 
 from src.decay import (
     DECAY_FLOOR,
-    DEFAULT_STABILITY_DAYS,
     INITIAL_STABILITY_DAYS,
     RECALL_STABILITY_BOOST,
     DecayWeightedResult,

@@ -30,8 +30,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Iterable
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +43,6 @@ from .embeddings import (
     make_query_embedder,
     _EMBEDDER_DIM_CACHE,
 )
-from .ingest import IngestStats
 from .query import QueryResult, QueryStats, hybrid_query
 from .store import MemoryStore
 from .tier import Tier, classify, reclassify_for_working, coerce_optional_tier
@@ -329,7 +327,7 @@ class Memory:
             # 5. Embed
             try:
                 vecs = await embedder.embed([chunk.text])
-            except Exception as exc:
+            except Exception:
                 # Fallback: try with query_embedder, or skip
                 raise
 
@@ -546,8 +544,6 @@ class Memory:
         chunks = []
         metas = []
         for i, text in enumerate(clean):
-            cid = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-            chunk_id = f"{cid}-{i}"
             chunks.append(Chunk(
                 text=text,
                 source_path=source_path,

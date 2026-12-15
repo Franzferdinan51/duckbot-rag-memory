@@ -16,14 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Optional
 
-from ..graph import Graph, DEFAULT_GRAPH_PATH, Entity, Relationship
+from ..graph import Graph, DEFAULT_GRAPH_PATH
 from ..blocks import BlockStore, DEFAULT_BLOCKS_PATH
 from ..injection_scan import InjectionScanner, QuarantineStore, DEFAULT_QUARANTINE_PATH
 
@@ -78,7 +77,6 @@ def _run_async(coro):
             return ex.submit(_runner).result()
 
 
-import threading
 _RUN_ASYNC_LOCK = threading.Lock()
 
 
@@ -276,7 +274,7 @@ class Brain:
         raises RuntimeError. Use `skip_scan=True` for trusted internal
         paths that don't need the injection scan.
         """
-        from src.tier import Tier, coerce_optional_tier
+        from src.tier import coerce_optional_tier
 
         # Enforce 10/min (matches docs claim from before the rate limit
         # existed — 2026-06-29). Bypass with environment variable for
@@ -390,7 +388,7 @@ class Brain:
         if not query or not query.strip():
             return []
 
-        from src.tier import Tier, coerce_optional_tier
+        from src.tier import coerce_optional_tier
 
         async def _recall() -> list[RecallResult]:
             mem = self._memory()
@@ -962,9 +960,7 @@ class Brain:
         entity = (entity or "").strip()
         if not entity:
             return {"error": "entity is required"}
-        from src.tier import Tier, coerce_optional_tier
         from src.graph import Graph
-        from src.memory import Memory
         from src.blocks import BlockStore
         result: dict = {
             "entity": entity,
@@ -1018,7 +1014,6 @@ class Brain:
         try:
             from src.query import hybrid_query
             from src.embeddings import auto_detect_provider
-            from src.memory import Memory
 
             async def _recall():
                 mem = self._memory()
@@ -1171,7 +1166,6 @@ class Brain:
             Dict with `queued: True`, `queue_len` (current queue depth),
             and `queue_path` (where the external script should look).
         """
-        import json
         import time
 
         name = (name or "").strip()
@@ -1307,8 +1301,7 @@ class Brain:
         Returns: list of dicts {chunk_id, tier, retrievability, stability_days,
                                 difficulty, last_review_ts, urgency}.
         """
-        from src.memory import Memory
-        from src.tier import Tier, coerce_optional_tier
+        from src.tier import coerce_optional_tier
         from src.fsrs import fsrs_retrievability
 
         async def _queue() -> list[dict]:
@@ -1376,8 +1369,7 @@ class Brain:
 
         Returns: dict with totals + per-tier breakdown + sample chunks.
         """
-        from src.memory import Memory
-        from src.tier import Tier, coerce_optional_tier
+        from src.tier import coerce_optional_tier
         from src.decay import ebbinghaus_retention
 
         async def _status() -> dict:
@@ -1461,7 +1453,6 @@ class Brain:
         would_prune, actually_pruned, ids, most_decayed_sample}.
         """
         from src.tier import Tier, coerce_optional_tier
-        from src.memory import Memory
         from src.decay import ebbinghaus_retention
 
         async def _apply() -> dict:
@@ -1549,7 +1540,7 @@ class Brain:
 
         Returns: {deleted: int, deleted_ids: list[str], results: list}.
         """
-        from src.tier import Tier, coerce_optional_tier
+        from src.tier import coerce_optional_tier
 
         async def _forget() -> dict:
             mem = self._memory()

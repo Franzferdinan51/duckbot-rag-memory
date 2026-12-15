@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Probe MCP stdio server: brain_stats + brain_block_list via subprocess."""
-import subprocess, json, sys, os
+import subprocess, json, os
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent

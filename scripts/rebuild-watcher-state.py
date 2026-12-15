@@ -77,7 +77,6 @@ def main() -> int:
 
     files = {}
     hash_matched = 0
-    hash_mismatch = 0
     file_missing = 0
     for src, count, last_recalled in rows:
         if not src:

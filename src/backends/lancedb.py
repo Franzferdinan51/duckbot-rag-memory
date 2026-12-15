@@ -11,7 +11,7 @@ This is a stub: importing it will tell you to install lancedb.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Optional
 
 from .base import BackendStats, VectorBackend, VectorHit
 

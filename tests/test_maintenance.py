@@ -3,11 +3,8 @@ prune-empty-collections / purge-quarantine / rotate-events / maintenance.
 
 These exercise the ChromaBackend methods and the CLI glue.
 """
-import json
-import os
 import sqlite3
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -251,7 +248,6 @@ def test_purge_quarantine_ages_out_old(tmp_path, monkeypatch):
 def test_rotate_events_renames_when_over_cap(tmp_path, monkeypatch):
     """rotate-events renames events.db to events.<ts>.db when it exceeds
     the cap, and starts a fresh file."""
-    import time as _t
     from datetime import datetime, timezone
     epath = tmp_path / "events.db"
     # Use a small cap + small file so the test works on disk-constrained
@@ -279,7 +275,6 @@ def test_rotate_events_renames_when_over_cap(tmp_path, monkeypatch):
 
 def test_cli_registers_maintenance_subcommands():
     """All the new maintenance commands must be in the CLI's subparser."""
-    import argparse
     from src import cli as cli_mod
     # Build a parser the same way main() does. We can't easily call
     # main() (it requires a working DB), so just check the function

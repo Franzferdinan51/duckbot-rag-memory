@@ -1,7 +1,6 @@
 """Tests for the unified Memory facade (remember/recall/reflect/forget)."""
 
 import sys
-import asyncio
 import tempfile
 from pathlib import Path
 
@@ -12,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.memory import Memory, RememberResult
 from src.tier import Tier
-from src.embeddings import EmbeddingProvider
 from tests._mock_embedder import MockEmbeddings
 
 
@@ -77,7 +75,7 @@ async def test_recall_rejects_empty_query(mem):
 @pytest.mark.asyncio
 async def test_recall_bumps_importance(mem):
     r1 = await mem.remember("Duckets likes Eminem.")
-    initial = r1.importance
+    _initial = r1.importance
     await mem.recall("What music does Duckets like?", k=3)
     # importance should have increased
     snap = await mem.stats()

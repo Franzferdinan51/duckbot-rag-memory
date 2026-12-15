@@ -10,7 +10,6 @@ delegate to). This catches divergence early.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -451,7 +450,7 @@ def test_dispatch_brain_recall_passes_tier_priors_and_fsrs(fake_brain):
     got default recall behavior with no error."""
     fake_brain.recall.return_value = []
     surface._BRAIN = fake_brain
-    out = surface.dispatch("brain_recall", {
+    _out = surface.dispatch("brain_recall", {
         "query": "q",
         "tier_priors": True,
         "tier_priors_overrides": {"procedural": 2.0},

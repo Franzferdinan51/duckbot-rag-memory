@@ -17,13 +17,12 @@ directory; removed in v0.19.0 with the rest of OpenClaw support.)
 
 from __future__ import annotations
 
-import asyncio
 import shutil
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
-from ..memory import Memory, Tier
+from ..memory import Memory
 
 
 

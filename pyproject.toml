@@ -1,6 +1,6 @@
 [project]
 name = "duckbot-rag-memory"
-version = "0.19.2"
+dynamic = ["version"]
 description = "Local-first RAG + memory layer for OpenClaw / Hermes agents"
 requires-python = ">=3.11"
 dependencies = [
@@ -25,6 +25,9 @@ duckbot-memory = "src.cli:main"
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "src.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]

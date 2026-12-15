@@ -77,16 +77,30 @@ echo
 # nested plugins/memory/duckbot_brain/ path was found by the general
 # plugin scanner but NOT the resolver -> 'not installed' banner.
 HERMES_PLUGINS_DIR="${HERMES_HOME%/memories}/plugins/duckbot-brain"
-PLUGIN_SRC_INIT="$REPO_ROOT/src/plugins/memory/duckbot_brain/__init__.py"
-PLUGIN_SRC_YAML="$REPO_ROOT/src/plugins/memory/duckbot_brain/plugin.yaml"
-if [ -f "$PLUGIN_SRC_INIT" ]; then
+# hermes/plugins/duckbot_brain/ is canonical (tests/test_reconciliation_v017.py
+# byte-compares it with the src/plugins/memory mirror); it is the ONLY copy
+# that carries schemas.py, tools.py and the Duck-Memory sidebar
+# (dashboard/ + desktop/). Install the whole tree from it, and fall back to
+# the src mirror only if the canonical tree is missing.
+PLUGIN_SRC_DIR="$REPO_ROOT/hermes/plugins/duckbot_brain"
+PLUGIN_MIRROR_DIR="$REPO_ROOT/src/plugins/memory/duckbot_brain"
+if [ -d "$PLUGIN_SRC_DIR" ]; then
     mkdir -p "$HERMES_PLUGINS_DIR"
-    # Copy (not symlink) the Python module so the plugin loader's import
+    # Copy (not symlink) the package so the plugin loader's import
     # machinery picks it up — Hermes imports plugin packages, it doesn't
-    # follow symlinks in all configurations.
-    cp "$PLUGIN_SRC_INIT" "$HERMES_PLUGINS_DIR/__init__.py" 2>/dev/null && \
-        cp "$PLUGIN_SRC_YAML" "$HERMES_PLUGINS_DIR/plugin.yaml" 2>/dev/null && \
-        echo "✓ Plugin installed: $HERMES_PLUGINS_DIR/"
+    # follow symlinks in all configurations. The dashboard/ and desktop/
+    # subtrees are loaded by path, so they must come along too.
+    if cp -R "$PLUGIN_SRC_DIR"/. "$HERMES_PLUGINS_DIR"/ 2>/dev/null; then
+        find "$HERMES_PLUGINS_DIR" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null
+        echo "✓ Plugin installed: $HERMES_PLUGINS_DIR/ (whole tree: provider + schemas + tools + dashboard sidebar)"
+    else
+        echo "⚠ Plugin copy failed — check permissions on $HERMES_PLUGINS_DIR" >&2
+    fi
+elif [ -f "$PLUGIN_MIRROR_DIR/__init__.py" ]; then
+    mkdir -p "$HERMES_PLUGINS_DIR"
+    cp "$PLUGIN_MIRROR_DIR/__init__.py" "$HERMES_PLUGINS_DIR/__init__.py" 2>/dev/null && \
+        cp "$PLUGIN_MIRROR_DIR/plugin.yaml" "$HERMES_PLUGINS_DIR/plugin.yaml" 2>/dev/null && \
+        echo "✓ Plugin installed: $HERMES_PLUGINS_DIR/ (provider only — canonical hermes/plugins/ tree not found)"
 fi
 
 # Activate the plugin in ~/.hermes/config.yaml. Without this, Hermes

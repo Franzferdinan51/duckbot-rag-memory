@@ -21,8 +21,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.embeddings import (
-    _embed_cache,
-    _rate_limiter,
     _TokenBucket,
     _EmbedCache,
     LMStudioEmbeddings,

@@ -37,7 +37,7 @@ import os
 import time
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Optional, Protocol
 
 import logging
 

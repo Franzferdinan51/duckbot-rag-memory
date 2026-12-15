@@ -58,7 +58,6 @@ from .memory import Memory
 _chromadb_logger = logging.getLogger("chromadb")
 _chromadb_logger.setLevel(logging.WARNING)
 _chromadb_logger.addHandler(logging.NullHandler())
-from .store import MemoryStore
 from .tier import Tier
 
 
@@ -281,9 +280,9 @@ async def sync_files(paths: list[str], state: dict) -> dict:
             try:
                 vecs = await embedder.embed(texts)
                 # add_chunks(chunks, embeddings, tier) — correct arg order
-                added = await store.add_chunks(tier_chunks, vecs, tier)
+                await store.add_chunks(tier_chunks, vecs, tier)
                 new_chunk_ids.extend([c.chunk_id for c in tier_chunks])
-            except Exception as exc:
+            except Exception:
                 # Fallback: single-chunk remember() per chunk (slower but resilient)
                 for c in tier_chunks:
                     try:
@@ -665,13 +664,6 @@ def _daemon_windows(paths: list[str], args) -> int:
         print(f"❌ Failed to start watcher: {e}", file=sys.stderr)
         log_out.close()
         log_err.close()
-        try:
-            PID_PATH.unlink()
-        except FileNotFoundError:
-            pass
-        return 1
-    except Exception as e:
-        print(f"❌ Failed to start watcher: {e}", file=sys.stderr)
         try:
             PID_PATH.unlink()
         except FileNotFoundError:

@@ -1,5 +1,4 @@
 import sys
-import asyncio
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.store import MemoryStore
 from tests._mock_embedder import MockEmbeddings as LocalEmbeddings
 from src.query import hybrid_query, _rrf_score
-from src.chunk import chunk_markdown
 from src.tier import Tier
 import shutil
 import tempfile
@@ -32,7 +30,6 @@ def store():
     s = MemoryStore(persist_dir=test_dir / "chroma", embedding_dim=384, embedding_provider_name="local-test")
     yield s
     # Cleanup
-    import shutil
     shutil.rmtree(test_dir, ignore_errors=True)
 
 

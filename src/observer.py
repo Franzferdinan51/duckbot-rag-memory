@@ -406,12 +406,12 @@ def find_blind_spots(
         elif n == 2:
             severity = "medium"
             reason = (
-                f"2 downstream edges with no upstream rationale"
+                "2 downstream edges with no upstream rationale"
             )
         else:
             severity = "low"
             reason = (
-                f"1 downstream edge with no upstream rationale"
+                "1 downstream edge with no upstream rationale"
             )
         spots.append(BlindSpot(
             entity_id=ent.id,

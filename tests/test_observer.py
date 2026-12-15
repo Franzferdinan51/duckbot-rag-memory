@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -15,7 +14,6 @@ from src.graph import Graph  # noqa: E402
 from src.observer import (  # noqa: E402
     CAUSAL_LABELS,
     INFLUENCE_DECAY_PER_DEPTH,
-    PrecursorTrace,
     trace_precursors,
     find_blind_spots,
 )
@@ -107,7 +105,7 @@ def test_trace_precursors_no_causal_edges(graph):
 
 def test_trace_precursors_one_hop(graph):
     """Depth 1 only — single upstream entity."""
-    ids = _build_chain(graph)
+    _ids = _build_chain(graph)
     trace = trace_precursors(graph, "Use Postgres")
     assert trace.root == "Use Postgres"
     assert trace.immediate_edge_count == 1

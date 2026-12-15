@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cron-safe probe: brain_stats + brain_block_list via stdio MCP."""
-import sys, json, subprocess, os, time
+import json, subprocess, os, time
 
 REPO = os.path.expanduser("~/duckbot-rag-memory")
 PYBIN = os.path.join(REPO, ".venv/bin/python")

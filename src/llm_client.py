@@ -18,7 +18,6 @@ NOT a general-purpose LLM client. For that, use a dedicated package.
 """
 from __future__ import annotations
 
-import json
 import os
 from typing import Optional
 

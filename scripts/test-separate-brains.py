@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test both brains with separate data dirs via duck-memory launcher."""
-import subprocess, os, json
+import subprocess, os
 
 REPO = r"C:\Users\franz\Desktop\duckbot-rag-memory"
 LAUNCHER = os.path.join(REPO, "duck-memory")

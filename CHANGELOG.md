@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Repo hygiene: one version source of truth. `src.__version__` (0.21.1)
+  now feeds `pyproject.toml` via `[tool.setuptools.dynamic]`, and the
+  plugin `__version__` in both mirrored copies matches. Before this,
+  pyproject said 0.19.2, `src/__init__.py` said 0.20.4, the plugin said
+  0.19.0 and the CHANGELOG said 0.21.1.
+- CI: added Python 3.13 to the pytest matrix and a `ruff --select E9,F`
+  lint job. 214 E9/F findings fixed across `src/`, `tests/` and `scripts/`
+  (unused imports/variables, 13 undefined type names, duplicate dict
+  keys; an unused re-export list is now declared in `__all__`).
+- Removed the stale `baseline_failures.txt` (7 FAILED lines, referenced
+  nowhere in the repo).
+- README / AGENTS test counts updated to the current ~975.
+
+### Fixed
+
+- Plugin: lifecycle events were silently dropped. The events DB path was
+  built from `Path(__file__).parents[4]`, which only resolved to the repo
+  from the `src/plugins/memory/duckbot_brain` mirror — from the canonical
+  `hermes/plugins/duckbot_brain` tree it pointed above the repo and from a
+  deployed `~/.hermes/plugins/duckbot-brain` copy it pointed at
+  `/Users/data/events.db`. `EventStore()` then raised and the whole thing
+  was swallowed by a bare `except`, so `data/events.db` got no lifecycle
+  rows. Now resolved from the plugin's own `_DUCKBOT_ROOT`.
+- `scripts/hermes-bootstrap.sh` installed only `__init__.py` + `plugin.yaml`
+  (from the src mirror), so a fresh setup got no `schemas.py`, no `tools.py`
+  and no Duck-Memory dashboard sidebar. It now copies the whole canonical
+  `hermes/plugins/duckbot_brain/` tree (with a mirror-only fallback).
+- `src/watcher.py`: removed a duplicated `except Exception` block (the
+  second one was unreachable).
+- Plugin `register()`: docstring was after two statements, so `register.__doc__`
+  was None. Moved to the top of the function.
+- New regression tests: event-store path resolves to the repo's `data/`, and
+  all four version strings (src, plugin.yaml, plugin __init__, dashboard
+  manifest, pyproject dynamic) agree.
+
 ### Added
 
 - Merged the Duck-Memory sidebar plugin into duckbot-brain: the plugin

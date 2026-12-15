@@ -6,9 +6,7 @@ because Python didn't know to look in REPO_ROOT for the package.
 Fix: set PYTHONPATH=REPO_ROOT in the launcher.
 """
 import os
-import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
