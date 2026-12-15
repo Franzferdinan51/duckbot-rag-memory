@@ -32,6 +32,12 @@
   plugin `__version__` in both mirrored copies matches. Before this,
   pyproject said 0.19.2, `src/__init__.py` said 0.20.4, the plugin said
   0.19.0 and the CHANGELOG said 0.21.1.
+- CI: the pytest step now retries itself once when the interpreter dies with
+  a native crash (exit 132 SIGILL / 139 SIGSEGV) and logs a warning instead of
+  going red. The prebuilt `chroma-hnswlib` wheel can execute an instruction a
+  GitHub runner's CPU lacks — it dies inside `chromadb.PersistentClient` about
+  6s in, before any assertion, and the same commit passes on another VM. Only
+  those two exit codes retry; a real test failure still fails immediately.
 - CI: added Python 3.13 to the pytest matrix and a `ruff --select E9,F`
   lint job. 214 E9/F findings fixed across `src/`, `tests/` and `scripts/`
   (unused imports/variables, 13 undefined type names, duplicate dict

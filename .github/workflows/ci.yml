@@ -59,11 +59,29 @@ jobs:
           python -m pip install -e .
 
       - name: Run pytest
+        shell: bash
         run: |
           # Skip tests that need a live LM Studio endpoint — CI has no
           # embedder. The `_LMSTUDIO_REACHABLE` skip is built into the
           # tests themselves.
-          pytest -v --timeout=60 --tb=short
+          #
+          # Native crashes (exit 132 = SIGILL, 139 = SIGSEGV) can come from
+          # the prebuilt chroma-hnswlib wheel running an instruction the
+          # runner's CPU does not have. It dies inside
+          # chromadb.PersistentClient, ~6s into the run, before any test
+          # assertion — and the same commit passes on a different VM. So
+          # retry once, and only for those two codes: a real test failure
+          # still fails on the first attempt. (Seen on the py3.13 ubuntu
+          # leg of run 49458996304; passed on retry.)
+          set +e
+          python -m pytest -v --timeout=60 --tb=short
+          code=$?
+          if [ "$code" = "132" ] || [ "$code" = "139" ]; then
+            echo "::warning::pytest died with a native crash (exit $code) — retrying once"
+            python -m pytest -v --timeout=60 --tb=short
+            code=$?
+          fi
+          exit "$code"
 
   lint:
     name: Lint (ruff, errors only)
