@@ -792,10 +792,10 @@ In the OpenClaw dashboard: "every tool returns image previews / brain says it's 
 ### Fixed
 
 - **Test suite: 36 failures → 0 failures** (885 passing, 3 skipped).
-  - Replaced hardcoded `/Users/duckets/Desktop/duckbot-rag-memory` paths
+  - Replaced hardcoded `~/Desktop/duckbot-rag-memory` paths
     in 5 test files with `Path(__file__).resolve().parent.parent` so
     tests run on every host without a fixture override.
-  - Replaced hardcoded `/Users/duckets/.openclaw/workspace/...`
+  - Replaced hardcoded `~/.openclaw/workspace/...`
     fixture strings in `tests/test_tier.py` with `/home/example/...`
     placeholders (matches production tier classifier — file basenames
     like `AGENTS.md` / `SOUL.md` / `MEMORY.md` drive the match).
@@ -816,7 +816,7 @@ In the OpenClaw dashboard: "every tool returns image previews / brain says it's 
     works; production users on Windows invoke via `bash scripts/<name>.sh`
     (bash.exe is in PATH on git-bash).
 - **Security regression scrub (follow-up to commits 421a460 / 4c3ba47):**
-  removed the leaked `/Users/duckets/Desktop/duckbot-rag-memory` default
+  removed the leaked `~/Desktop/duckbot-rag-memory` default
   from `src/connectors/openclaw.py::openclaw_config_snippet` (the
   example now uses `~/Desktop/duckbot-rag-memory`).
 - **`scripts/secret-scan.sh` allowlist bug on Windows:** the marker
@@ -1720,7 +1720,7 @@ to main and also update the README." This is the honest audit pass.
    `reset`, `compact`, `doctor`, `hermes`, `dashboard`. The actual
    "one-shot sync" command is `src.watcher once`. Fixed in README.
 
-3. **launchd plist had hardcoded `/Users/duckets/Desktop/...` paths**.
+3. **launchd plist had hardcoded `~/Desktop/...` paths**.
    The plist was committed with Duckets' absolute path baked in. Anyone
    who cloned the repo elsewhere got a broken plist. Now it's a template
    with `__REPO_ROOT__` placeholders, and `install-macos.sh` does
@@ -1730,7 +1730,7 @@ to main and also update the README." This is the honest audit pass.
    `test_plist_is_a_template`, `test_plist_substitution_round_trip`.
 
 4. **`start-watcher.sh` had a hardcoded absolute path**.
-   `cd /Users/duckets/Desktop/duckbot-rag-memory` at the top. Replaced
+   `cd ~/Desktop/duckbot-rag-memory` at the top. Replaced
    with `cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.."` to
    derive `REPO_ROOT` from the script's own location. Regression test:
    `test_start_watcher_sh_uses_relative_paths`.

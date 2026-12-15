@@ -290,7 +290,7 @@ MCP server over SSH. The old Mac/Hermes-cron lineup below is retired.
 | `duckbot-brain-nightly.timer` | daily 03:30 | Episodic → semantic consolidation with the light writer — load-on-dispatch (`lfm3-omni-2b`, unloaded after), fail-open to regex per chunk; a writer load failure now fails the job instead of reporting fake success. Also runs the incremental graph backfill (`scripts/backfill_graph.py`) |
 | `duckbot-fsrs.timer` | weekly, Sun 04:00 | Self-tunes the forgetting curve (no LLM) |
 | `duckbot-brain-backup.timer` | weekly, Sun 05:00 | Full brain backup (`scripts/backup-brain.sh` via `scripts/brain-backup-wrapper.sh`) into `data/backups/`, newest 4 kept — added v0.18.0; before this the backup script existed but nothing ever ran it |
-| `rag-viz.service` | continuous | Brain dashboard on the tailnet (`100.88.161.36:8899`) |
+| `rag-viz.service` | continuous | Brain dashboard on the tailnet (`<brain-host>:8899`) |
 | ~~Mac Hermes-cron lineup~~ | retired 2026-11-04 | Watcher launchd, 03:00 Hy-Memory cron, service guardian — all superseded by the Robin timers above |
 | ~~Hy-Memory shadow A/B~~ | evaluation complete (2026-10-16 week) | Read-only writer comparison; Hy-Memory was promoted 2026-10-19 and retired 2026-11-26 — evaluation closed |
 

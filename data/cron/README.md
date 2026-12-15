@@ -4,10 +4,10 @@ Add these to your user crontab (run `crontab -e` or `crontab /path/to/this/file`
 
 ```
 # duckbot-rag-memory: nightly full-state backup at 3am
-0 3 * * * /Users/duckets/Desktop/duckbot-rag-memory/scripts/backup-brain.sh >> /Users/duckets/Desktop/duckbot-rag-memory/data/backup-cron.log 2>&1
+0 3 * * * $HOME/duckbot-rag-memory/scripts/backup-brain.sh >> $HOME/duckbot-rag-memory/data/backup-cron.log 2>&1
 
 # duckbot-rag-memory: prune backups older than 14 days at 3:30am
-30 3 * * * find /Users/duckets/Desktop/duckbot-rag-memory/data/backups -name 'brain-backup-*.tar.gz' -mtime +14 -delete >> /Users/duckets/Desktop/duckbot-rag-memory/data/backup-cron.log 2>&1
+30 3 * * * find $HOME/duckbot-rag-memory/data/backups -name 'brain-backup-*.tar.gz' -mtime +14 -delete >> $HOME/duckbot-rag-memory/data/backup-cron.log 2>&1
 ```
 
 ## Why these times?
@@ -17,11 +17,11 @@ Add these to your user crontab (run `crontab -e` or `crontab /path/to/this/file`
 
 ## Manual backup
 ```bash
-/Users/duckets/Desktop/duckbot-rag-memory/scripts/backup-brain.sh
+$HOME/duckbot-rag-memory/scripts/backup-brain.sh
 ```
 
 ## Restore from backup
 ```bash
-/Users/duckets/Desktop/duckbot-rag-memory/scripts/restore-brain.sh --dry-run  # verify first
-/Users/duckets/Desktop/duckbot-rag-memory/scripts/restore-brain.sh             # actually restore latest
+$HOME/duckbot-rag-memory/scripts/restore-brain.sh --dry-run  # verify first
+$HOME/duckbot-rag-memory/scripts/restore-brain.sh             # actually restore latest
 ```

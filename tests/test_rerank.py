@@ -42,7 +42,7 @@ def sample_candidates() -> list[RerankResult]:
     return [
         RerankResult(
             id="c1",
-            text="The weather in Huber Heights is sunny today.",
+            text="The weather in Springfield is sunny today.",
             tier="episodic",
             original_score=0.025,  # RRF rank 1
         ),

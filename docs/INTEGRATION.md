@@ -93,7 +93,7 @@ hermes mcp test duckbot-memory
 ```bash
 # git-bash / MSYS
 hermes mcp add duckbot-memory \
-  --command "/c/Users/franz/Desktop/duckbot-rag-memory/scripts/duckbot-memory-mcp.bat"
+  --command "/c/Users/me/Desktop/duckbot-rag-memory/scripts/duckbot-memory-mcp.bat"
 ```
 
 ### Manual install (no launcher)

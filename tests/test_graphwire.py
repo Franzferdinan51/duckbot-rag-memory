@@ -24,7 +24,7 @@ def mem():
 
 
 def test_feed_and_neighbors():
-    counts = graphwire.feed_text("Duckets lives in Huber Heights.", source="test")
+    counts = graphwire.feed_text("Duckets lives in Springfield.", source="test")
     lines = graphwire.neighbors_for_query("where does Duckets live?")
     assert any("Duckets" in ln for ln in lines), f"counts={counts} lines={lines}"
 
@@ -35,14 +35,14 @@ def test_feed_safe_never_raises(monkeypatch):
 
 
 async def test_remember_graph_feed_opt_in(mem):
-    await mem.remember("Duckets lives in Huber Heights.", force_tier="semantic",
+    await mem.remember("Duckets lives in Springfield.", force_tier="semantic",
                        graph_feed=True)
     lines = graphwire.neighbors_for_query("Duckets")
     assert any("Duckets" in ln for ln in lines)
 
 
 async def test_recall_graph_augment(mem):
-    await mem.remember("Duckets lives in Huber Heights.", force_tier="semantic",
+    await mem.remember("Duckets lives in Springfield.", force_tier="semantic",
                        graph_feed=True)
     results, _ = await mem.recall("Duckets", k=5, graph_augment=True)
     graph_hits = [r for r in results if (r.metadata or {}).get("via") == "graph"]

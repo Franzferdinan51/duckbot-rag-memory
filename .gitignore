@@ -71,6 +71,7 @@ data/probe_*.py
 data/*-backup-*
 data/pre-*-bootstrap.bak/
 data/shadow/
+data/franz-identity.md
 
 # Stray artifacts
 =

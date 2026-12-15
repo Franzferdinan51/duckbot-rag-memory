@@ -2,8 +2,8 @@
 
 Generated: 2026-06-30T17:43:49-04:00
 Hostname:  Ryans-Mac-mini.local
-Brain dir: /Users/duckets/Desktop/duckbot-rag-memory
-Archive:   /Users/duckets/Desktop/duckbot-rag-memory/data/backups/brain-backup-2026-06-30_174348.tar.gz
+Brain dir: $HOME/duckbot-rag-memory
+Archive:   $HOME/duckbot-rag-memory/data/backups/brain-backup-2026-06-30_174348.tar.gz
 
 ## Contents
 
@@ -17,9 +17,9 @@ Archive:   /Users/duckets/Desktop/duckbot-rag-memory/data/backups/brain-backup-2
 
 ## Sizes
 
- 86M	/Users/duckets/Desktop/duckbot-rag-memory/data/chroma
-3.2M	/Users/duckets/Desktop/duckbot-rag-memory/data/brain_export.md
-4.0K	/Users/duckets/Desktop/duckbot-rag-memory/data/backups
+ 86M	$HOME/duckbot-rag-memory/data/chroma
+3.2M	$HOME/duckbot-rag-memory/data/brain_export.md
+4.0K	$HOME/duckbot-rag-memory/data/backups
 
 ## Restore procedure
 

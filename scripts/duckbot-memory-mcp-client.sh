@@ -13,8 +13,8 @@
 # the spawn either.
 set -euo pipefail
 
-BRAIN_HOST="${DUCKBOT_BRAIN_HOST:-duckets@100.88.161.36}"
-BRAIN_SCRIPT="${DUCKBOT_BRAIN_SCRIPT:-/home/duckets/duckbot-rag-memory/scripts/duckbot-memory-mcp.sh}"
+BRAIN_HOST="${DUCKBOT_BRAIN_HOST:-brain-host}"
+BRAIN_SCRIPT="${DUCKBOT_BRAIN_SCRIPT:-$HOME/duckbot-rag-memory/scripts/duckbot-memory-mcp.sh}"
 SSH_KEY="${DUCKBOT_BRAIN_KEY:-$HOME/.ssh/id_ed25519}"
 
 exec ssh \

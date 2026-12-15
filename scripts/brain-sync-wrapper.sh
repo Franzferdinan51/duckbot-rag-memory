@@ -15,7 +15,7 @@
 # no-ops — and the embedder is NEVER unloaded afterwards: a cold
 # embedder makes brain_wake_up take ~8.6s, over Hermes' 8s prefetch
 # timeout (the 2026-11-26 "Running brain wake up" hang).
-cd /home/duckets/duckbot-rag-memory
+cd "${DUCKBOT_REPO_PATH:-$HOME/duckbot-rag-memory}"
 . .venv/bin/activate
 export DUCKBOT_EMBEDDING=lmstudio
 unset PYTHONPATH
@@ -34,7 +34,7 @@ def _lm_base() -> str:
                     break
         except OSError:
             pass
-    url = url or "http://100.68.208.113:1234/v1"
+    url = url or "http://127.0.0.1:1234/v1"
     return url[:-3] if url.endswith("/v1") else url
 
 MODEL = "text-embedding-nomic-embed-text-v1.5"

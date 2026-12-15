@@ -53,7 +53,7 @@ def mem():
     yield m
 
 
-OLD = "Duckets lives in Huber Heights Ohio"
+OLD = "Duckets lives in Springfield Ohio"
 NEW = "Duckets lives in Dayton Ohio"
 OTHER = "Duckets grows strawberry kush in the tent"
 

@@ -21,7 +21,7 @@ def mem():
 
 
 async def test_layer_census(mem):
-    await mem.remember("Duckets lives in Huber Heights.",
+    await mem.remember("Duckets lives in Springfield.",
                        force_tier="semantic")
     await mem.remember("Duckets moved to Dayton.",
                        force_tier="semantic")
@@ -50,7 +50,7 @@ def test_graph_stats_after_feed(tmp_path, monkeypatch):
     db = tmp_path / "graph.db"
     monkeypatch.setenv("DUCKBOT_GRAPH_PATH", str(db))
     graphwire._GRAPH = None; graphwire._GRAPH_PATH = None
-    graphwire.feed_text("Duckets lives in Huber Heights with Jessica.")
+    graphwire.feed_text("Duckets lives in Springfield with Jessica.")
     stats = ur.graph_stats()
     assert stats["exists"] is True
     assert stats.get("entities", 0) >= 1
