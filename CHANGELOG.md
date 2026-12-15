@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Added
+
+- Duck-Memory sidebar: new **Settings** tab. Two sections — a read-only
+  *Configuration* snapshot (profile, memory provider, plugin version, brain
+  repo path, venv python, local worker vs remote daemon over ssh, env
+  overrides, settings file path) and editable *Sidebar preferences* (brain
+  search hits 1-50, default remember tier, default memory store, sessions
+  listed 1-100, refresh brain stats on focus). New API routes
+  `GET /settings` and `POST /settings` back it.
+- Sidebar preferences are persisted per profile in
+  `<profile home>/duckbot-memory-sidebar.json` via the new
+  `dashboard/sidebar_settings.py` (atomic write, unknown keys ignored, values
+  clamped/validated on read and write so a corrupt file degrades to defaults).
+  Deliberately NOT stored in `~/.hermes/config.yaml` — the gateway owns that
+  file and a round-trip rewrite would drop comments/ordering.
+- Sidebar preferences are actually applied: `brain_search_k` drives the Brain
+  search depth, `remember_tier` preselects the Remember tier, `memory_store`
+  is the Memory tab's initial store filter, `session_limit` is the Sessions
+  page size, and `auto_refresh` (default on) refetches brain stats when the
+  window regains focus.
+- `tests/test_sidebar_settings.py` (9 tests) pins validation, clamping, the
+  atomic write and both `/settings` routes.
+
 ### Changed
 
 - Repo hygiene: one version source of truth. `src.__version__` (0.21.1)

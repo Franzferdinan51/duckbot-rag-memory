@@ -22,6 +22,8 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import logging
+import os
+import re
 import sys
 import threading
 import time
@@ -119,6 +121,13 @@ def _core():
 
 def _bridge():
     return _sibling(_BRIDGE_MODULE, "brain_bridge.py")
+
+
+_SETTINGS_MODULE = "hermes_dashboard_plugin_memory_sidebar_settings"
+
+
+def _sidebar_settings():
+    return _sibling(_SETTINGS_MODULE, "sidebar_settings.py")
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -442,3 +451,109 @@ async def brain_remember(request: Request):
         "remember", lambda: _bridge().remember(text, source=source, force_tier=force_tier))
     _cache_clear()  # a write invalidates the cached stats snapshot
     return result
+
+
+# ---------------------------------------------------------------------------
+# Sidebar settings + configuration (per profile, never touches the brain)
+# ---------------------------------------------------------------------------
+
+def _profile_home() -> Path:
+    """The active profile's home directory (host-scoped per request)."""
+    from hermes_constants import get_hermes_home
+
+    return Path(get_hermes_home())
+
+
+def _plugin_version() -> str:
+    """Version from the sibling plugin.yaml (blank when unreadable)."""
+    try:
+        text = Path(__file__).resolve().parent.parent.joinpath("plugin.yaml").read_text(
+            encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    match = re.search(r"^\s*version:\s*[\"']?([^\"'\n#]+)", text, re.MULTILINE)
+    return match.group(1).strip() if match else ""
+
+
+def _configuration_block() -> dict:
+    """Read-only snapshot of how the brain bridge is wired up.
+
+    Never raises: an unreachable repo/pyenv degrades to nulls so the Settings
+    tab can still render (and tell the user what is missing).
+    """
+    out = {
+        "plugin_version": _plugin_version(),
+        "repo_path": None,
+        "python_path": None,
+        "repo_ok": False,
+        "daemon_ssh": None,
+        "env": {},
+    }
+    for key in ("DUCKBOT_RAG_MEMORY_ROOT", "DUCKBOT_REPO_PATH", "DUCKBOT_PYTHON_PATH",
+                "DUCKBOT_EVENTS_DB", "DUCKBOT_PLUGIN_CFG"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            out["env"][key] = val
+    bridge = _bridge()
+    try:
+        root = bridge._discover_root()
+    except Exception:  # noqa: BLE001 - missing repo is a normal, reportable state
+        return out
+    out["repo_path"] = root
+    out["repo_ok"] = True
+    try:
+        out["python_path"] = bridge._venv_python(root)
+    except Exception:  # noqa: BLE001
+        out["python_path"] = None
+    try:
+        out["daemon_ssh"] = bridge._bridge_host() or None
+    except Exception:  # noqa: BLE001
+        out["daemon_ssh"] = None
+    return out
+
+
+def _settings_payload() -> dict:
+    """Everything the Settings tab renders: values, defaults, wiring."""
+    settings_mod = _sidebar_settings()
+    home = _profile_home()
+    info = _active_profile_info()
+    return {
+        "settings": settings_mod.load(home),
+        "defaults": dict(settings_mod.DEFAULTS),
+        "tiers": list(settings_mod.TIERS),
+        "stores": list(settings_mod.STORES),
+        "path": str(settings_mod.settings_path(home)),
+        "profile": info["profile"],
+        "provider": info["provider"] or "built-in",
+        "is_brain": info["is_brain"],
+        "configuration": _configuration_block(),
+    }
+
+
+@router.get("/settings")
+async def get_settings():
+    """Current sidebar settings plus the read-only brain wiring snapshot."""
+    return await asyncio.to_thread(_settings_payload)
+
+
+@router.post("/settings")
+async def post_settings(request: Request):
+    """Merge a validated patch into this profile's sidebar settings file."""
+    try:
+        payload = await request.json()
+    except Exception:  # noqa: BLE001
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    patch = payload.get("settings") if isinstance(payload.get("settings"), dict) else payload
+    settings_mod = _sidebar_settings()
+    home = _profile_home()
+    try:
+        saved = await asyncio.to_thread(settings_mod.save, home, patch)
+    except OSError:
+        _log.exception("memory-sidebar settings save failed")
+        raise HTTPException(status_code=500, detail="Could not save Duck-Memory settings")
+    data = _settings_payload()
+    data["settings"] = saved
+    data["saved"] = True
+    return data

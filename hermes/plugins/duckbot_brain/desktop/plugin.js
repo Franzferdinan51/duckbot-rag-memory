@@ -22,7 +22,7 @@ const locales = {
   en: {
     title: 'Duck-Memory', open: 'Open Duck-Memory', sections: 'Duck-Memory sections',
     description: 'Read-only view of persistent memory and session history for this profile, plus the DuckBot brain when the profile uses it.',
-    tabs: { overview: 'Overview', memory: 'Built-in memory', sessions: 'Sessions', brain: 'Brain' },
+    tabs: { overview: 'Overview', memory: 'Built-in memory', sessions: 'Sessions', brain: 'Brain', settings: 'Settings' },
     memoryDesc: 'Built-in file memory (MEMORY.md / USER.md).',
     retry: 'Retry', loading: 'Loading…', unavailable: 'Duck-Memory unavailable',
     readError: 'Could not read memory data. Check the gateway connection and retry.',
@@ -70,6 +70,19 @@ const locales = {
       rememberError: 'Could not store that in the brain.',
       unavailable: 'Brain unavailable',
       unavailableDesc: 'The duckbot-brain worker or daemon could not be reached. Check the duckbot-rag-memory checkout and daemon, then retry.',
+    },
+    settings: {
+      configuration: 'Configuration', preferences: 'Sidebar preferences', version: 'Version',
+      profile: 'Profile', provider: 'Memory provider', repoPath: 'Brain repo', pythonPath: 'Venv python',
+      daemon: 'Brain access', daemonRemote: ssh => 'Remote daemon over ssh (' + ssh + ')',
+      daemonLocal: 'Local worker (no daemon ssh entry in the repo .env)',
+      envOverrides: 'Environment overrides', envNone: 'None', missing: 'Not found',
+      settingsFile: 'Settings file', readOnly: 'Read-only. These are resolved by the plugin — change them in the repo checkout or the profile config.',
+      brainSearchK: 'Brain search hits', rememberTier: 'Default remember tier',
+      memoryStore: 'Default memory store', sessionLimit: 'Sessions listed',
+      autoRefresh: 'Refresh brain stats on focus', on: 'On', off: 'Off',
+      save: 'Save settings', saving: 'Saving…', saved: 'Settings saved.',
+      saveError: 'Could not save settings.', reset: 'Reset to defaults',
     },
   },
   zh: {
@@ -279,7 +292,7 @@ function BrainResultRow({ row, alwaysTier = false }) {
     meta.length ? jsx('p', { className: 'text-xs text-(--ui-text-tertiary)', children: meta.join(' · ') }) : null,
   ] });
 }
-function BrainStatsView({ useRead }) {
+function BrainStatsView({ useRead, autoRefresh = true }) {
   const t = usePluginI18n(ID);
   const [freshTick, setFreshTick] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -287,6 +300,16 @@ function BrainStatsView({ useRead }) {
     const id = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(id);
   }, []);
+  // Refetch when the window regains focus (the sidebar often sits in a
+  // background pane while the agent writes to the brain). Off via Settings.
+  useEffect(() => {
+    if (!autoRefresh || typeof document === 'undefined') return undefined;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setFreshTick(tick => tick + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [autoRefresh]);
   const statsPath = freshTick ? '/brain/stats?fresh=1&tick=' + freshTick : '/brain/stats';
   const statsQ = useRead(statsPath);
   const pingQ = useRead('/brain/ping');
@@ -349,7 +372,7 @@ function BrainStatsView({ useRead }) {
     ] }),
   ] });
 }
-function BrainSearchView({ useRead }) {
+function BrainSearchView({ useRead, k = 8 }) {
   const t = usePluginI18n(ID);
   const [mode, setMode] = useState('hybrid');
   const [q, setQ] = useState('');
@@ -357,8 +380,8 @@ function BrainSearchView({ useRead }) {
   // One brain request per typing pause, not per keystroke.
   const debounced = useDebounced(trimmed, 350);
   const path = mode === 'hybrid'
-    ? '/brain/recall?q=' + encodeURIComponent(debounced) + '&k=8'
-    : '/brain/verbatim?needle=' + encodeURIComponent(debounced) + '&k=8';
+    ? '/brain/recall?q=' + encodeURIComponent(debounced) + '&k=' + k
+    : '/brain/verbatim?needle=' + encodeURIComponent(debounced) + '&k=' + k;
   const query = useRead(path, debounced.length > 0);
   const rows = mode === 'hybrid' ? (query.data?.results || []) : (query.data?.matches || []);
   return jsxs('div', { className: 'space-y-4', children: [
@@ -434,11 +457,12 @@ function BrainReviewView({ useRead }) {
     ] }),
   ] });
 }
-function BrainRememberView({ post, invalidate }) {
+function BrainRememberView({ post, invalidate, defaultTier }) {
   const t = usePluginI18n(ID);
   const [text, setText] = useState('');
-  const [tier, setTier] = useState('episodic');
-  const [submittedTier, setSubmittedTier] = useState('episodic');
+  const initialTier = BRAIN_TIERS.includes(defaultTier) ? defaultTier : 'episodic';
+  const [tier, setTier] = useState(initialTier);
+  const [submittedTier, setSubmittedTier] = useState(initialTier);
   const mutation = useMutation({
     mutationFn: () => post('/brain/remember', { text: text.trim(), tier }),
     onSuccess: () => { setText(''); invalidate(); },
@@ -476,17 +500,106 @@ function BrainRememberView({ post, invalidate }) {
     feedback,
   ] });
 }
-function BrainTab({ useRead, post, invalidate }) {
+function SettingRow({ label, value, mono = false }) {
+  return jsxs('div', { className: 'flex flex-wrap gap-2 text-xs', children: [
+    jsx('span', { className: 'w-40 shrink-0 text-(--ui-text-tertiary)', children: label }),
+    jsx('span', { className: (mono ? 'font-mono ' : '') + 'break-all', children: value || '—' }),
+  ] });
+}
+function NumberField({ label, value, min, max, onChange }) {
+  return jsxs('label', { className: 'flex flex-wrap items-center gap-2 text-xs', children: [
+    jsx('span', { className: 'w-40 shrink-0 text-(--ui-text-tertiary)', children: label }),
+    jsx('input', {
+      type: 'number', min, max, value,
+      onChange: e => onChange(Number(e.target.value)),
+      'aria-label': label,
+      className: 'w-24 rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-card) px-2 py-1 text-sm',
+    }),
+  ] });
+}
+function SettingsView({ data, post, invalidate }) {
+  const t = usePluginI18n(ID);
+  const cfg = data?.configuration || {};
+  const saved = data?.settings || {};
+  const defaults = data?.defaults || {};
+  const [draft, setDraft] = useState(null);
+  const value = draft || saved;
+  const mutation = useMutation({
+    mutationFn: () => post('/settings', { settings: value }),
+    onSuccess: () => { setDraft(null); invalidate(); },
+  });
+  const set = patch => setDraft({ ...value, ...patch });
+  const dirty = draft !== null;
+  const envEntries = Object.entries(cfg.env || {});
+  const tiers = data?.tiers || BRAIN_TIERS;
+  const stores = data?.stores || ['all', 'memory', 'user'];
+  const storeLabel = { all: t('storeAll'), memory: t('storeMemory'), user: t('storeUser') };
+  return jsxs('div', { className: 'space-y-6', children: [
+    jsxs('section', { className: 'space-y-2', children: [
+      jsx('h2', { className: 'text-base font-semibold', children: t('settings.configuration') }),
+      jsx('p', { className: 'text-xs text-(--ui-text-tertiary)', children: t('settings.readOnly') }),
+      jsx('div', { className: 'space-y-1.5 rounded-lg border border-(--ui-stroke-tertiary) p-3', children: [
+        jsx(SettingRow, { label: t('settings.profile'), value: data?.profile, key: 'profile' }),
+        jsx(SettingRow, { label: t('settings.provider'), value: data?.provider, key: 'provider' }),
+        jsx(SettingRow, { label: t('settings.version'), value: cfg.plugin_version, key: 'version' }),
+        jsx(SettingRow, { label: t('settings.repoPath'), value: cfg.repo_ok ? cfg.repo_path : t('settings.missing'), mono: true, key: 'repo' }),
+        jsx(SettingRow, { label: t('settings.pythonPath'), value: cfg.python_path || t('settings.missing'), mono: true, key: 'python' }),
+        jsx(SettingRow, { label: t('settings.daemon'), value: cfg.daemon_ssh ? t('settings.daemonRemote', cfg.daemon_ssh) : t('settings.daemonLocal'), key: 'daemon' }),
+        jsx(SettingRow, { label: t('settings.envOverrides'), value: envEntries.length ? envEntries.map(([k, v]) => k + '=' + v).join(' · ') : t('settings.envNone'), mono: true, key: 'env' }),
+        jsx(SettingRow, { label: t('settings.settingsFile'), value: data?.path, mono: true, key: 'path' }),
+      ] }),
+    ] }),
+    jsxs('section', { className: 'space-y-3', children: [
+      jsx('h2', { className: 'text-base font-semibold', children: t('settings.preferences') }),
+      jsx(NumberField, { label: t('settings.brainSearchK'), value: value.brain_search_k, min: 1, max: 50,
+        onChange: v => set({ brain_search_k: v }) }),
+      jsxs('div', { className: 'flex flex-wrap items-center gap-2 text-xs', children: [
+        jsx('span', { className: 'w-40 shrink-0 text-(--ui-text-tertiary)', children: t('settings.rememberTier') }),
+        tiers.map(tier => action(brainTier(t, tier), () => set({ remember_tier: tier }),
+          { key: tier, variant: value.remember_tier === tier ? 'secondary' : 'outline', 'aria-pressed': value.remember_tier === tier })),
+      ] }),
+      jsxs('div', { className: 'flex flex-wrap items-center gap-2 text-xs', children: [
+        jsx('span', { className: 'w-40 shrink-0 text-(--ui-text-tertiary)', children: t('settings.memoryStore') }),
+        stores.map(store => action(storeLabel[store] || store, () => set({ memory_store: store }),
+          { key: store, variant: value.memory_store === store ? 'secondary' : 'outline', 'aria-pressed': value.memory_store === store })),
+      ] }),
+      jsx(NumberField, { label: t('settings.sessionLimit'), value: value.session_limit, min: 1, max: 100,
+        onChange: v => set({ session_limit: v }) }),
+      jsxs('div', { className: 'flex flex-wrap items-center gap-2 text-xs', children: [
+        jsx('span', { className: 'w-40 shrink-0 text-(--ui-text-tertiary)', children: t('settings.autoRefresh') }),
+        action(value.auto_refresh ? t('settings.on') : t('settings.off'), () => set({ auto_refresh: !value.auto_refresh }),
+          { key: 'auto', variant: value.auto_refresh ? 'secondary' : 'outline', 'aria-pressed': Boolean(value.auto_refresh) }),
+      ] }),
+      jsxs('div', { className: 'flex flex-wrap items-center gap-2', children: [
+        jsx(Button, {
+          type: 'button', variant: 'secondary', disabled: !dirty || mutation.isPending,
+          onClick: () => mutation.mutate(),
+          children: mutation.isPending ? t('settings.saving') : t('settings.save'),
+        }),
+        dirty ? action(t('settings.reset'), () => setDraft(null), { key: 'reset' }) : null,
+        mutation.isSuccess && !dirty
+          ? jsx('span', { role: 'status', className: 'text-xs', children: t('settings.saved') })
+          : null,
+        mutation.isError
+          ? jsx('span', { role: 'alert', className: 'text-xs', children: t('settings.saveError') })
+          : null,
+        defaults ? null : null,
+      ] }),
+    ] }),
+  ] });
+}
+function BrainTab({ useRead, post, invalidate, prefs = {} }) {
   const t = usePluginI18n(ID);
   const [sub, setSub] = useState('stats');
+  const searchK = typeof prefs.brain_search_k === 'number' ? prefs.brain_search_k : 8;
   return jsxs('div', { className: 'space-y-4', children: [
     jsx('nav', { 'aria-label': t('brain.sections'), className: 'flex flex-wrap gap-2', children:
       ['stats', 'search', 'review', 'remember'].map(id =>
         action(t('brain.' + id), () => setSub(id), { key: id, variant: sub === id ? 'secondary' : 'outline', 'aria-pressed': sub === id })) }),
-    sub === 'stats' ? jsx(BrainStatsView, { useRead })
-      : sub === 'search' ? jsx(BrainSearchView, { useRead })
+    sub === 'stats' ? jsx(BrainStatsView, { useRead, autoRefresh: prefs.auto_refresh !== false })
+      : sub === 'search' ? jsx(BrainSearchView, { useRead, k: searchK })
       : sub === 'review' ? jsx(BrainReviewView, { useRead })
-      : jsx(BrainRememberView, { post, invalidate }),
+      : jsx(BrainRememberView, { post, invalidate, defaultTier: prefs.remember_tier }),
   ] });
 }
 function Page({ useRead, post, invalidate }) {
@@ -495,30 +608,42 @@ function Page({ useRead, post, invalidate }) {
   const [tab, setTab] = useState('overview');
   const [memorySearch, setMemorySearch] = useState('');
   const [sessionsSearch, setSessionsSearch] = useState('');
-  const [store, setStore] = useState('all');
+  // null = "follow the saved preference"; the Memory tab's store filter only
+  // stops following it once the user clicks one of the store buttons itself.
+  const [store, setStore] = useState(null);
   // Search fields debounce into their query keys so one keystroke never
   // spawns a fetch (and an aborted cache entry) of its own.
   const memorySearchQ = useDebounced(memorySearch.trim(), 250);
   const sessionsSearchQ = useDebounced(sessionsSearch.trim(), 250);
+  // Sidebar settings are cheap (one small JSON file) and always loaded: they
+  // supply the defaults every other tab starts from.
+  const settingsQ = useRead('/settings');
+  const prefs = settingsQ.data?.settings || {};
+  const activeStore = store ?? (prefs.memory_store || 'all');
+  const sessionLimit = typeof prefs.session_limit === 'number' ? prefs.session_limit : SESSION_LIMIT;
   // The Brain tab exists only when the active profile's memory.provider is
   // duckbot-brain; while /profile is pending or failing it stays hidden.
   const profileQ = useRead('/profile');
   const isBrain = Boolean(profileQ.data?.is_brain);
-  const tabs = ['overview', 'memory', 'sessions'].concat(isBrain ? ['brain'] : []);
+  const tabs = ['overview', 'memory', 'sessions'].concat(isBrain ? ['brain'] : []).concat(['settings']);
   const active = tabs.includes(tab) ? tab : 'overview';
   // Lazy-load: each endpoint is fetched only while its tab is active.
   const overview = useRead('/overview', active === 'overview');
-  const memory = useRead('/memory?store=' + encodeURIComponent(store) + '&q=' + encodeURIComponent(memorySearchQ) + '&limit=' + MEMORY_LIMIT, active === 'memory');
-  const sessions = useRead('/sessions?q=' + encodeURIComponent(sessionsSearchQ) + '&limit=' + SESSION_LIMIT, active === 'sessions');
+  const memory = useRead('/memory?store=' + encodeURIComponent(activeStore) + '&q=' + encodeURIComponent(memorySearchQ) + '&limit=' + MEMORY_LIMIT, active === 'memory');
+  const sessions = useRead('/sessions?q=' + encodeURIComponent(sessionsSearchQ) + '&limit=' + sessionLimit, active === 'sessions');
   let body;
   if (active === 'brain') {
-    body = jsx(BrainTab, { useRead, post, invalidate });
+    body = jsx(BrainTab, { useRead, post, invalidate, prefs });
+  } else if (active === 'settings') {
+    if (settingsQ.isPending) body = jsx(Pending, {});
+    else if (settingsQ.isError) body = jsx(Failure, { error: settingsQ.error, retry: settingsQ.refetch });
+    else body = jsx(SettingsView, { data: settingsQ.data || {}, post, invalidate });
   } else {
     const query = active === 'overview' ? overview : active === 'memory' ? memory : sessions;
     if (query.isPending) body = jsx(Pending, {});
     else if (query.isError) body = jsx(Failure, { error: query.error, retry: query.refetch });
     else if (active === 'overview') body = jsx(Overview, { data: query.data || {} });
-    else if (active === 'memory') body = jsx(MemoryTab, { data: query.data || {}, search: memorySearch, setSearch: setMemorySearch, store, setStore });
+    else if (active === 'memory') body = jsx(MemoryTab, { data: query.data || {}, search: memorySearch, setSearch: setMemorySearch, store: activeStore, setStore });
     else body = jsx(SessionsTab, { data: query.data || {}, search: sessionsSearch, setSearch: setSessionsSearch });
   }
   return jsxs('main', { className: 'h-full overflow-auto p-5 space-y-5 text-sm text-(--ui-text-primary)', children: [
