@@ -521,7 +521,6 @@ function SettingsView({ data, post, invalidate }) {
   const t = usePluginI18n(ID);
   const cfg = data?.configuration || {};
   const saved = data?.settings || {};
-  const defaults = data?.defaults || {};
   const [draft, setDraft] = useState(null);
   const value = draft || saved;
   const mutation = useMutation({
@@ -583,7 +582,6 @@ function SettingsView({ data, post, invalidate }) {
         mutation.isError
           ? jsx('span', { role: 'alert', className: 'text-xs', children: t('settings.saveError') })
           : null,
-        defaults ? null : null,
       ] }),
     ] }),
   ] });
