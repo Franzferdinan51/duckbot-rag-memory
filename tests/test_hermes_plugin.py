@@ -516,3 +516,23 @@ def test_profile_lifecycle_hooks_exist_and_are_safe():
     assert p.on_profile_created('some-profile', '/tmp/hermes-home') is None
     assert p.on_profile_renamed('old', 'new', '/tmp/hermes-home') is None
     assert p.backup_paths() == []
+
+
+def test_event_store_path_resolves_to_repo_root(monkeypatch):
+    """Lifecycle events must land in <repo>/data/events.db regardless of
+    where the plugin copy lives (src/plugins/memory mirror, hermes/plugins
+    canonical tree, or a deployed ~/.hermes/plugins/duckbot-brain copy).
+
+    Regression: the path was built from `Path(__file__).parents[4]`, which
+    only resolved to the repo from the src mirror — from hermes/plugins it
+    pointed above the repo and from the deployed copy at /Users/data, so
+    EventStore() raised (permission) and was silently swallowed.
+    """
+    monkeypatch.delenv("DUCKBOT_EVENTS_DB", raising=False)
+    p = DuckBotBrainProvider()
+    assert p._events is not None, "event store failed to initialise"
+    path = Path(p._events.path).resolve()
+    # The plugin resolves the repo root (PASS 1: ~/duckbot-rag-memory,
+    # PASS 2: upward walk) — the events DB must sit in that repo's data/.
+    from src.plugins.memory.duckbot_brain import _DUCKBOT_ROOT
+    assert path == (Path(_DUCKBOT_ROOT) / "data" / "events.db").resolve()

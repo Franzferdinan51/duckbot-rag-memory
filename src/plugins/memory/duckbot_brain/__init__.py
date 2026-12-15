@@ -26,7 +26,6 @@ No paid APIs. All local (LM Studio + Chroma + BGE reranker).
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import subprocess
@@ -245,17 +244,17 @@ class _BridgeBrain:
 
 
 def register(ctx) -> None:
-    # Evict stale dashboard-backend modules so edits to the bundled
-    # Duck-Memory sidebar (dashboard/) are picked up on reload. The
-    # dashboard server loads those files under these synthetic names.
-    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_core", None)
-    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_brain_bridge", None)
     """Register this memory provider with the Hermes plugin context.
 
     Pattern from plugins/memory/{honcho,holographic,bytetherover} — the
     plugin loader calls register(ctx) and the plugin pushes its
     provider into ctx.register_memory_provider(provider).
     """
+    # Evict stale dashboard-backend modules so edits to the bundled
+    # Duck-Memory sidebar (dashboard/) are picked up on reload. The
+    # dashboard server loads those files under these synthetic names.
+    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_core", None)
+    sys.modules.pop("hermes_dashboard_plugin_memory_sidebar_brain_bridge", None)
     provider = DuckBotBrainProvider()
     logger.info(
         "[duckbot-brain] registering MemoryProvider (is_available=%s) — "
@@ -314,11 +313,16 @@ class DuckBotBrainProvider:
             from pathlib import Path as _Path
             import os as _os
             from src.events import EventStore as _ES
-            # __file__ is src/plugins/memory/duckbot_brain/__init__.py;
-            # parents[4] gets us back to the repo root (where data/ lives).
+            # Resolve the repo root the same way the module does above.
+            # The old `parents[4]` walk only landed on the repo from the
+            # src/plugins/memory mirror; from hermes/plugins it pointed one
+            # level above the repo and from the deployed
+            # ~/.hermes/plugins/duckbot-brain copy it pointed at
+            # /Users/data/events.db — so lifecycle events were silently
+            # dropped (the EventStore() call threw and was swallowed).
             _events_path = _Path(
                 _os.environ.get("DUCKBOT_EVENTS_DB")
-                or (_Path(__file__).resolve().parents[4] / "data" / "events.db")
+                or (_P(_DUCKBOT_ROOT) / "data" / "events.db")
             )
             self._events = _ES(_events_path)
         except Exception:  # noqa: BLE001
@@ -704,7 +708,6 @@ class DuckBotBrainProvider:
         timeout_s = float(_os_oss.environ.get(
             "DUCKBOT_ON_SESSION_START_TIMEOUT_S", "6.0"
         ))
-        deadline = _time_oss.monotonic() + timeout_s
 
         # Brain may already be warm from a previous initialize() in this
         # session (e.g. if Hermes re-fires the hook). If so, return

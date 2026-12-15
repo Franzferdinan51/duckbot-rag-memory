@@ -669,13 +669,6 @@ def _daemon_windows(paths: list[str], args) -> int:
         except FileNotFoundError:
             pass
         return 1
-    except Exception as e:
-        print(f"❌ Failed to start watcher: {e}", file=sys.stderr)
-        try:
-            PID_PATH.unlink()
-        except FileNotFoundError:
-            pass
-        return 1
 
     # The detached child writes its real pid to PID_PATH via cmd_run's
     # write_pid(). We poll briefly for it.

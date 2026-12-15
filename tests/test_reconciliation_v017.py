@@ -46,3 +46,34 @@ def test_update_prompt_carries_example():
 def test_gate_model_is_d1_2b():
     from src.gate import DECISION_MODEL
     assert DECISION_MODEL == "d1-2b"
+
+
+def test_version_strings_agree_everywhere():
+    """One version, four places. Drifted once (pyproject 0.19.2, src
+    __version__ 0.20.4, plugin.yaml 0.21.1, plugin __init__ 0.19.0) — the
+    package version now feeds pyproject dynamically, so any future bump
+    must touch plugin.yaml + the plugin __version__ + dashboard manifest."""
+    import json
+    import re
+
+    src_version = re.search(
+        r'^__version__ = "([^"]+)"',
+        (REPO / "src/__init__.py").read_text(encoding="utf-8"),
+        re.M,
+    ).group(1)
+
+    plugin_yaml = (REPO / "hermes/plugins/duckbot_brain/plugin.yaml").read_text(encoding="utf-8")
+    assert f'version: "{src_version}"' in plugin_yaml, "plugin.yaml version drifted"
+
+    plugin_init = (REPO / "hermes/plugins/duckbot_brain/__init__.py").read_text(encoding="utf-8")
+    assert f'__version__ = "{src_version}"' in plugin_init, "plugin __version__ drifted"
+
+    manifest = json.loads(
+        (REPO / "hermes/plugins/duckbot_brain/dashboard/manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["version"] == src_version, "dashboard manifest version drifted"
+
+    pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = {attr = "src.__version__"}' in pyproject, (
+        "pyproject must keep reading the version from src.__version__"
+    )
