@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `brain_sync` no longer wipes the live Hermes context files when its source is
+  empty. `handle_brain_sync` used to write `§No memories stored yet.` /
+  `§No user facts stored yet.` / `_No soul memories yet._` unconditionally, so a
+  sync against an empty store (brain on another host, empty tier, dead embedder)
+  overwrote `~/.hermes/memories/MEMORY.md`, `USER.md` and `~/.hermes/SOUL.md`
+  with placeholders — exactly what a Mac cron did on 2026-12-15. Each file is
+  now written through `_write_or_keep`: when that section's recall is empty and
+  the file on disk already holds real content, the file is kept and the result
+  records `SKIPPED (source empty; kept existing <path>)`. Fresh files and files
+  that already hold a placeholder still get written as before.
+- SOUL.md placeholder test fixed: the "no soul memories" line was gated on
+  `len(hm_soul_lines) <= 3`, but the header is 4 lines, so an empty procedural
+  tier wrote a header-only SOUL.md instead of the placeholder. Now gated on the
+  recall results (`if not soul_results`).
+- `tests/test_brain_sync_empty_guard.py` (4 tests) pins: real files survive an
+  empty sync, fresh files still receive placeholders, existing placeholders are
+  still replaceable, a non-empty sync writes normally.
+
 ### Added
 
 - Duck-Memory sidebar: new **Settings** tab. Two sections — a read-only

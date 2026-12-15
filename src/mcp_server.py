@@ -1115,6 +1115,32 @@ async def handle_brain_sync(args: dict) -> dict:
     def _dry(content: str) -> str:
         return f"[DRY RUN — not written] {len(content)} chars"
 
+    _PLACEHOLDER_MARKERS = (
+        "No memories stored yet",
+        "No user facts stored yet",
+        "No soul memories yet",
+    )
+
+    def _write_or_keep(path, content: str, key: str, has_entries: bool) -> None:
+        """Write a synced context file, unless the sync came back empty.
+
+        An empty source (empty local store, brain on another host, embedder
+        down) must never overwrite real content with the placeholder string.
+        On 2026-12-15 a cron ran this sync against the Mac's empty store and
+        wiped MEMORY.md / USER.md / SOUL.md down to "No memories stored yet.";
+        the file is now kept and the result records the skip instead.
+        """
+        if not has_entries:
+            try:
+                current = path.read_text(encoding="utf-8")
+            except OSError:
+                current = ""
+            if current.strip() and not any(m in current for m in _PLACEHOLDER_MARKERS):
+                written[key] = f"SKIPPED (source empty; kept existing {path})"
+                return
+        path.write_text(content, encoding="utf-8")
+        written[key] = str(path)
+
     all_tiers = [Tier.WORKING, Tier.EPISODIC, Tier.SEMANTIC, Tier.PROCEDURAL]
     tier_summaries: dict[str, list] = {t.value: [] for t in all_tiers}
     # The previous version called recall("", ...) — an empty query produced
@@ -1185,8 +1211,7 @@ async def handle_brain_sync(args: dict) -> dict:
         if dry_run:
             written[hm_mem_key] = _dry(hm_mem_content)
         else:
-            (hermes_memories / "MEMORY.md").write_text(hm_mem_content, encoding="utf-8")
-            written[hm_mem_key] = str(hermes_memories / "MEMORY.md")
+            _write_or_keep(hermes_memories / "MEMORY.md", hm_mem_content, hm_mem_key, bool(hm_mem_entries))
 
         # Hermes USER.md: 1,375 char limit, §-delimited entries
         seen: set[str] = set()
@@ -1209,8 +1234,7 @@ async def handle_brain_sync(args: dict) -> dict:
         if dry_run:
             written[hm_user_key] = _dry(hm_user_content)
         else:
-            (hermes_memories / "USER.md").write_text(hm_user_content, encoding="utf-8")
-            written[hm_user_key] = str(hermes_memories / "USER.md")
+            _write_or_keep(hermes_memories / "USER.md", hm_user_content, hm_user_key, bool(hm_user_entries))
 
         # Hermes SOUL.md: no hard char limit — at ~/.hermes/SOUL.md (global personality)
         # https://hermes-agent.nousresearch.com/docs/user-guide/features/personality
@@ -1225,15 +1249,17 @@ async def handle_brain_sync(args: dict) -> dict:
             # soul entries (standing directives, workflows). SOUL.md has no
             # char budget — only rank order carries weight.
             hm_soul_lines.append(f"§ {r.text[:4000]}")
-        if len(hm_soul_lines) <= 3:
+        if not soul_results:
+            # (was `len(hm_soul_lines) <= 3` — the header grew to 4 lines, so the
+            # placeholder could never appear and an empty procedural tier wrote a
+            # header-only SOUL.md. Judge by the results, not the line count.)
             hm_soul_lines.append("_No soul memories yet._")
         hm_soul_content = "\n".join(hm_soul_lines)
         hm_soul_key = "hermes/SOUL.md"
         if dry_run:
             written[hm_soul_key] = _dry(hm_soul_content)
         else:
-            (hermes_home / "SOUL.md").write_text(hm_soul_content, encoding="utf-8")
-            written[hm_soul_key] = str(hermes_home / "SOUL.md")
+            _write_or_keep(hermes_home / "SOUL.md", hm_soul_content, hm_soul_key, bool(soul_results))
 
     return {
         "files": written,
