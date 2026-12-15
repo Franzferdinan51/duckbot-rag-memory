@@ -11,7 +11,6 @@ Pattern source: MemPalace's verbatim-first design principle.
 
 from __future__ import annotations
 
-import pytest
 
 from src.chunk import Chunk, chunk_markdown
 

@@ -3,7 +3,6 @@ test_entities.py — tests for entity extraction (Layer 2).
 """
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.graph import Graph
-from src.entities import EntityExtractor, ExtractedEntity, ExtractedTriple, extract_from_markdown_file
+from src.entities import EntityExtractor, ExtractedTriple, extract_from_markdown_file
 
 
 @pytest.fixture
@@ -132,7 +131,7 @@ def test_cognify_loads_entities_and_triples(extractor, graph):
 def test_cognify_is_idempotent(extractor, graph):
     text = "Duckets works on OpenClaw."
     ents, trips = extractor.extract(text)
-    s1 = extractor.cognify(graph, ents, trips, source="test.md")
+    _s1 = extractor.cognify(graph, ents, trips, source="test.md")
     s2 = extractor.cognify(graph, ents, trips, source="test.md")
     # Re-running should not re-add entities
     assert s2["entities_added"] == 0, f"got {s2}"

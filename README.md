@@ -478,7 +478,7 @@ duckbot-rag-memory/
 |   |-- connectors/       # Brain facade, Hermes connector, /learn shim
 |   |-- extensions/       # shared agent surface (12 core tools) + generic JSON-RPC adapter for Claude Code/Cursor/Codex
 |   `-- plugins/          # Hermes MemoryProvider plugin package
-|-- tests/                # pytest suite, currently ~1,040 tests
+|-- tests/                # pytest suite, currently ~975 tests (929 passed, 45 skipped in CI)
 |-- benchmarks/           # golden retrieval evals
 |-- scripts/              # install, watcher, MCP launcher, query helpers,
 |                         #   hermes-preflight.sh, hermes-postflight.sh,
@@ -529,7 +529,7 @@ pytest --collect-only -q
 bash scripts/secret-scan.sh
 ```
 
-The suite stands at ~1,040 tests (v0.18.0) and is exercised in CI on every push. The writer path adds `tests/test_hy_memory.py`, `tests/test_gate.py`, and `tests/test_hy_memory_updates.py`, plus a full-pipeline end-to-end check that runs against a throwaway bank (never the live one):
+The suite stands at ~975 tests (929 passed / 45 skipped in CI, 2026-12-13) and is exercised in CI on every push. The writer path adds `tests/test_hy_memory.py`, `tests/test_gate.py`, and `tests/test_hy_memory_updates.py`, plus a full-pipeline end-to-end check that runs against a throwaway bank (never the live one):
 
 ```bash
 DUCKBOT_EMBEDDING=local .venv/bin/python scripts/e2e_pipeline_test.py

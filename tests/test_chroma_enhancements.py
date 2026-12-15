@@ -21,7 +21,6 @@ Tests:
 # duckbot-secret-scan: allowlist-file
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -123,8 +122,6 @@ def test_memory_store_default_metric_is_cosine(monkeypatch, tmp_path):
 
 def test_cli_compact_subcommand_registered():
     """`python -m src.cli compact` is a registered subcommand."""
-    import argparse
-    from src.cli import main
     # The `main()` function builds the parser and returns the rc.
     # We just need to invoke the parser-building portion. The easiest
     # way: import argparse, then call main() with a dry-run cmd.

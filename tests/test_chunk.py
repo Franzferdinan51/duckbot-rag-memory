@@ -1,11 +1,10 @@
 import sys
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.chunk import chunk_markdown, _recursive_split, _find_section_header, Chunk
+from src.chunk import chunk_markdown, _recursive_split, _find_section_header
 
 
 SAMPLE_MD = """# Top Title

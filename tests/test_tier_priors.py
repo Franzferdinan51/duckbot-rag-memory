@@ -7,14 +7,10 @@ duckbot-secret-scan: allowlist-file
 # duckbot-secret-scan: allowlist-file
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
-import pytest
 
 
 ROOT = str(Path(__file__).resolve().parent.parent)

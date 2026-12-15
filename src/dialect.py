@@ -28,7 +28,7 @@ debugging and you get an instant visual map of the brain.
 """
 from __future__ import annotations
 
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Optional
 
 
 # One entry, one line.
@@ -212,7 +212,6 @@ def emit_index_md(source_dir: str = "data/brain_export.md") -> str:
             chunk_match = re.match(r"^### (.+?)  \(tier=(\w+), importance=([\d.]+)\)$", line)
             if chunk_match:
                 chunk_id = chunk_match.group(1)
-                chunk_tier = chunk_match.group(2)
                 importance = float(chunk_match.group(3))
                 # Collect content lines until next ### or end
                 content_lines = []

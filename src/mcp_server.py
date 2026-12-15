@@ -642,7 +642,6 @@ async def _wrap_sync(handler, name: str, args: dict) -> dict:
 # -----------------------------------------------------------------------------
 
 async def handle_remember(args: dict) -> dict:
-    from src.tier import Tier
 
     # Reject empty / whitespace-only text — same fix as the shared dispatch
     # in src/extensions/tools.py. Without this, an empty remember() either
@@ -1093,7 +1092,6 @@ async def handle_brain_sync(args: dict) -> dict:
     dry_run = args.get("dry_run", False)
 
     from pathlib import Path
-    import os
 
     def _src(r) -> str:
         return (getattr(r, "metadata", None) or {}).get("source_path", "") or ""
@@ -1155,7 +1153,7 @@ async def handle_brain_sync(args: dict) -> dict:
 
         # Hermes MEMORY.md: 2,200 char limit, §-delimited entries
         # Format: each entry is a line, prefixed with §
-        def _make_hermes_entry(r: "RecallResult") -> str:
+        def _make_hermes_entry(r) -> str:
             imp = int((_imp(r)) * 10)
             bar = "▓" * imp + "░" * (10 - imp)
             src = f" [{_src(r) or 'memory'}]" if _src(r) else ""
@@ -1287,7 +1285,6 @@ async def handle_brain_index(args: dict) -> dict:
     from src.memory import Memory
     mem = Memory()
     # We need the store, but _ensure_initialized is async. Run it.
-    import asyncio
     store, _ = await mem._ensure_initialized()
     chunks: list[dict] = []
     tier_filter = tier
@@ -1596,8 +1593,6 @@ async def handle_brain_user_model(args: dict) -> dict:
     directly.
     """
     from src.memory import Memory
-    from src.tier import Tier
-    from src.blocks import BlockStore
     from src.connectors.base import Brain
 
     block_name = args.get("block_name", "user")
@@ -1787,7 +1782,6 @@ async def handle_brain_apply_fsrs_w20(args: dict) -> dict:
     updating it before the next process start) makes the new w20 stick.
     We also update os.environ so the running process picks it up.
     """
-    import os
     from src import fsrs
     w20 = args.get("w20")
     if w20 is None:
@@ -2261,8 +2255,6 @@ async def handle_brain_seed_demo(args: dict) -> dict:
     based) unless --force is set.
     """
     from src.memory import Memory
-    from src.tier import Tier
-    import time as _time
     force = bool(args.get("force", False))
     # The demo corpus is short and curated. Each section is one
     # remembered chunk with auto-detected tier.
@@ -2424,7 +2416,6 @@ def _get_event_store():
 # capture sites inside mcp_stdio need them as names. Alias them once.
 from src.events import (  # noqa: E402  -- imported for side-effect aliasing
     SESSION_START,
-    SESSION_END,
     PRE_TOOL_USE,
     POST_TOOL_USE,
     TOOL_ERROR,

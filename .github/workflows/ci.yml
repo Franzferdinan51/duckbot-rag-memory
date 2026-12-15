@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
         os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
@@ -64,6 +64,19 @@ jobs:
           # embedder. The `_LMSTUDIO_REACHABLE` skip is built into the
           # tests themselves.
           pytest -v --timeout=60 --tb=short
+
+  lint:
+    name: Lint (ruff, errors only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install ruff
+      - name: Ruff (E9 + F rules)
+        run: ruff check --select E9,F src tests scripts
 
   lint-secret-scan:
     name: Secret scan (always)

@@ -164,7 +164,7 @@ def _call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if rl_err is not None:
         return _content(rl_err, is_error=True)
 
-    brain = _get_brain()
+    _get_brain()  # warm the shared brain before dispatch
     # If a per-adapter _BRAIN override is set (test fixture), thread it
     # into dispatch via a thread-local. Simplest: monkeypatch the
     # shared _tools._get_brain temporarily.

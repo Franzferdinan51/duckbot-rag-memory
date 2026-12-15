@@ -10,7 +10,6 @@ and alert if recall drops >5pp week-over-week.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -18,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .embeddings import get_default_provider
-from .query import hybrid_query, QueryStats
+from .query import hybrid_query
 from .store import MemoryStore
 
 

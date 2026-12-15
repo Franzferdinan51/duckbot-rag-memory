@@ -126,7 +126,7 @@ def render_skill_md(
 
     # If the body doesn't already start with a title, add one.
     body = (body_markdown or "").strip()
-    if not body.startswith(f"# "):
+    if not body.startswith("# "):
         body = f"# {name}\n\n{body}"
 
     # Footer with provenance.
@@ -212,11 +212,11 @@ def render_from_memory(
     if not instructions:
         raise ValueError("instructions are required")
     lines = [
-        f"## When to Use",
+        "## When to Use",
         "",
         f"Use this skill when: {description}",
         "",
-        f"## Instructions",
+        "## Instructions",
         "",
     ]
     for i, step in enumerate(instructions, 1):

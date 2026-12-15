@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Optional
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
 
 from src.connectors.base import Brain, _run_async
 from src.tier import Tier, coerce_optional_tier

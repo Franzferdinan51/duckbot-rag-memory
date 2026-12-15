@@ -25,7 +25,6 @@ No LLM, no paid services, no surprises. Local stdlib only.
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
 from .base import Brain, _run_async

@@ -269,7 +269,6 @@ def iter_markdown_files(paths: Iterable[str]) -> Iterable[tuple[str, str]]:
 
     Paths can be files or directories (recurses).
     """
-    import os
     from pathlib import Path
 
     for p in paths:

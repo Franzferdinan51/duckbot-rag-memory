@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.chunk import chunk_markdown, iter_markdown_files  # noqa: E402
+from src.chunk import chunk_markdown  # noqa: E402
 from src.consolidate import extract_facts_from_chunk  # noqa: E402
 from src.hy_memory import extract_memories_hy  # noqa: E402
 

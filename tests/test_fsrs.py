@@ -15,15 +15,10 @@ not from any source code. We test:
 # duckbot-secret-scan: allowlist-file
 from __future__ import annotations
 
-import math
-import os
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from unittest.mock import patch
 
-import pytest
 
 
 ROOT = str(Path(__file__).resolve().parent.parent)
@@ -32,9 +27,6 @@ if ROOT not in sys.path:
 
 from src.fsrs import (  # noqa: E402
     DEFAULT_DIFFICULTY,
-    DEFAULT_W20,
-    DEFAULT_W6,
-    DEFAULT_W8,
     DIFFICULTY_MAX,
     DIFFICULTY_MIN,
     STABILITY_CEILING,

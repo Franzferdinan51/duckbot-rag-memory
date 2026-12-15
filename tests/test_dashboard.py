@@ -3,7 +3,6 @@ test_dashboard.py — tests for the observability dashboard.
 """
 
 import sys
-import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.dashboard import build_report, format_report, _parse_watcher_log, _summarize_last_24h
+from src.dashboard import build_report, format_report
 from src.graph import Graph
 from src.blocks import BlockStore
 from src.injection_scan import InjectionScanner, QuarantineStore

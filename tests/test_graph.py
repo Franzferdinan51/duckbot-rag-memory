@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.graph import Graph, Entity, Relationship, DEFAULT_GRAPH_PATH
+from src.graph import Graph
 
 
 @pytest.fixture
@@ -119,8 +119,8 @@ def test_query_at_returns_only_valid_relationships(graph):
 def test_history_includes_ended_relationships(graph):
     a = graph.upsert_entity("A", "person")
     b = graph.upsert_entity("B", "person")
-    r1 = graph.add_relationship(a.id, b.id, "knew", valid_from=time.time() - 1000, valid_until=time.time() - 500)
-    r2 = graph.add_relationship(a.id, b.id, "knows", valid_from=time.time() - 500)
+    _r1 = graph.add_relationship(a.id, b.id, "knew", valid_from=time.time() - 1000, valid_until=time.time() - 500)
+    _r2 = graph.add_relationship(a.id, b.id, "knows", valid_from=time.time() - 500)
     hist = graph.history(a.id)
     assert len(hist) == 2
     # Newest first

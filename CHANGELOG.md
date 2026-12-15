@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Repo hygiene: one version source of truth. `src.__version__` (0.21.1)
+  now feeds `pyproject.toml` via `[tool.setuptools.dynamic]`, and the
+  plugin `__version__` in both mirrored copies matches. Before this,
+  pyproject said 0.19.2, `src/__init__.py` said 0.20.4, the plugin said
+  0.19.0 and the CHANGELOG said 0.21.1.
+- CI: added Python 3.13 to the pytest matrix and a `ruff --select E9,F`
+  lint job. 214 E9/F findings fixed across `src/`, `tests/` and `scripts/`
+  (unused imports/variables, 13 undefined type names, duplicate dict
+  keys; an unused re-export list is now declared in `__all__`).
+- Removed the stale `baseline_failures.txt` (7 FAILED lines, referenced
+  nowhere in the repo).
+- README / AGENTS test counts updated to the current ~975.
+
 ### Added
 
 - Merged the Duck-Memory sidebar plugin into duckbot-brain: the plugin

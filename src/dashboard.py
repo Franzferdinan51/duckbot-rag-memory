@@ -15,7 +15,6 @@ This is a pure read-only module. No LLM, no API cost, no side effects.
 from __future__ import annotations
 
 import json
-import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone

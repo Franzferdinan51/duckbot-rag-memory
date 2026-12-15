@@ -17,7 +17,6 @@ Bugs covered:
 from __future__ import annotations
 
 import json
-import os
 import sys
 import tempfile
 import time
@@ -25,7 +24,6 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -176,7 +174,7 @@ def test_graph_entity_rejects_non_serializable_properties(tmp_path):
 def test_remember_rate_limit_enforced(monkeypatch):
     """Burst 10 calls, the 11th should be rate-limited."""
     from src.connectors import base as base_mod
-    from src.connectors.base import Brain, RememberResult
+    from src.connectors.base import Brain
 
     # Reset the bucket so we start full.
     base_mod._remember_bucket_tokens = base_mod._remember_bucket_capacity

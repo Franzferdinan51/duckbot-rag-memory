@@ -33,10 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.embeddings import (
     auto_detect_provider,
     EmbeddingError,
-    OpenAIEmbeddings,
-    LMStudioEmbeddings,
-    LocalEmbeddings,
-    MiniMaxEmbeddings,
+    EmbeddingProvider,
     make_query_embedder,
 )
 from src.ingest import ingest_paths, write_stats_jsonl, IngestStats
@@ -453,7 +450,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
                 if local:
                     print(f"  {len(local)} in {bd}/", file=sys.stderr)
             print(f"  Latest: {latest.name} ({latest.stat().st_size // 1024} KB)", file=sys.stderr)
-            print(f"  Reset would DELETE these backups.", file=sys.stderr)
+            print("  Reset would DELETE these backups.", file=sys.stderr)
             print(f"  Restore first: duck-memory restore {latest}", file=sys.stderr)
             print()
             print("Refusing to reset with backups present.", file=sys.stderr)
@@ -799,7 +796,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     # 7. Upgrade deps
     venv_python = _venv_python()
     if venv_python:
-        upgrade = run(venv_python, "-m", "pip", "install", "--quiet", "--upgrade", "pip")
+        run(venv_python, "-m", "pip", "install", "--quiet", "--upgrade", "pip")
         if args.no_deps:
             print("Skipping dep upgrade (--no-deps).")
         else:
@@ -863,7 +860,6 @@ def cmd_compact(args: argparse.Namespace) -> int:
         print(f"   Current backend: {backend.name}", file=sys.stderr)
         return 1
 
-    client = backend._client
     persist_dir = backend.persist_dir
     print(f"Compacting Chroma store at {persist_dir}...")
 
@@ -986,7 +982,6 @@ def cmd_backup(args: argparse.Namespace) -> int:
       duck-memory backup --no-export           # skip brain_export.md (faster)
     """
     import zipfile
-    import tempfile
     from datetime import datetime
 
     REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1097,7 +1092,6 @@ def cmd_restore(args: argparse.Namespace) -> int:
       duck-memory restore backup.zip --force            # overwrite live data
     """
     import zipfile
-    import tempfile
     import shutil
     from datetime import datetime
 
@@ -1181,10 +1175,10 @@ def cmd_restore(args: argparse.Namespace) -> int:
         print(f"   {restore_dir}/")
         print()
         print("To apply the restored data to the live brain, run:")
-        print(f"   # Preview what's different:")
+        print("   # Preview what's different:")
         print(f"   diff -rq {extracted_data} {DATA_DIR} | head -20")
         print()
-        print(f"   # Apply restored data (DANGEROUS — overwrites live brain):")
+        print("   # Apply restored data (DANGEROUS — overwrites live brain):")
         print(f"   rsync -av --delete {extracted_data}/ {DATA_DIR}/")
         print()
         print("To skip this warning next time, pass --force.")
@@ -1433,7 +1427,6 @@ def cmd_skills(args: argparse.Namespace) -> int:
     """
     import json as _json
     from .skill_pipeline import stamp_skill_candidate, list_candidates, promote_candidate, suggest_candidates
-    from .connectors.base import _run_async
 
     verb = args.verb[0]
     rest = args.verb[1:]

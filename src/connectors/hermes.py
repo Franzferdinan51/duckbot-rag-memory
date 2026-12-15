@@ -30,7 +30,6 @@ No HTTP, no sockets, no paid services. Local Python + SQLite.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from typing import Any, Optional
 

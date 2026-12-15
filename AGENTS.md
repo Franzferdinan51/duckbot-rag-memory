@@ -98,7 +98,7 @@ duckbot-rag-memory/
 |   |-- verbatim_text storage is in chunk.py metadata + VerbatimResult in connectors/base.py (L13)
 |   |-- backends/         # chroma / lancedb / qdrant (pluggable)
 |   `-- connectors/       # base (Brain facade) / brain_tools / hermes / learn
-|-- tests/              # pytest suite (748 tests collected; CI skips LM Studio tests)
+|-- tests/              # pytest suite (~975 tests collected; CI skips LM Studio tests)
 |-- benchmarks/         # golden.jsonl for eval
 |-- scripts/            # install / start / cron / launchers / helpers
 |   |-- install.{ps1,sh,linux.sh,macos.sh}        # bootstrap (venv, deps, .env)
@@ -210,7 +210,7 @@ Run `git diff --check` after editing to catch any stragglers.
 ## Testing
 
 ```bash
-pytest -v                  # all tests (512 collected)
+pytest -v                  # all tests (~975 collected)
 pytest tests/test_chunk.py # one module
 pytest -k "tier"           # filter by name
 pytest tests/test_duckbot_ask.py --timeout=60  # integration tests (need LM Studio)
