@@ -217,7 +217,6 @@ pytest tests/test_duckbot_ask.py --timeout=60  # integration tests (need LM Stud
 
 Coverage gaps (future work):
 - LLM-based fact extraction (currently regex-only)
-- Cross-encoder rerank pass
 - Concurrent ingest safety (multiple writers)
 - Eval history trend detection
 
