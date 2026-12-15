@@ -20,7 +20,7 @@ invokes it as tools.
 - Python 3.12+ (`python3 --version`)
 - pip
 - ~2 GB disk for the venv + ChromaDB index
-- For the default local path: LM Studio with an embedding model and `qwen3-reranker-0.6b` loaded in the local model list. The code default embedder is `text-embedding-embeddinggemma-300m`; the reference deployment pins `text-embedding-nomic-embed-text-v1.5` (768-dim) in `.env`.
+- For the default local path: LM Studio with an embedding model. For query-time reranking (`DUCKBOT_RERANK=1`) LM Studio has no rerank endpoint — serve a cross-encoder GGUF with llama.cpp instead: `llama-server -m Qwen3-Reranker-4B-Q4_K_M.gguf --rerank --port 8091`, then set `LMSTUDIO_RERANK_URL=http://127.0.0.1:8091/v1/rerank` and `LMSTUDIO_RERANK_MODEL=Qwen3-Reranker-4B-Q4_K_M.gguf`. The code default embedder is `text-embedding-embeddinggemma-300m`; the reference deployment pins `text-embedding-nomic-embed-text-v1.5` (768-dim) in `.env`.
 - **Fact extraction is the agent's job at write time.** When your agent extracts facts from a memory, pass them via `brain_remember(facts=[...])` or `reflect(extract_callback=...)`; `reflect()` uses lightweight regex heuristics when no agent facts are supplied. Separately, the deployed nightly consolidation job runs a dedicated writer model (`lfm3-omni-2b`, load-on-dispatch) over the day's episodic chunks — see the README's deployed-jobs table.
 - For alternate embeddings: LM Studio (recommended), OR an OpenAI API key, OR `pip install sentence-transformers` for local. (MiniMax still exists as an explicit-only provider but was removed from auto-detect in v0.17.0 and is deprecated.)
 
@@ -39,7 +39,8 @@ cp .env.example .env
 # Edit .env: set DUCKBOT_EMBEDDING=lmstudio (default) + LMSTUDIO_URL,
 # LMSTUDIO_MODEL=text-embedding-nomic-embed-text-v1.5 (the reference
 # deployment's pin; the code default is embeddinggemma-300m),
-# LMSTUDIO_RERANK_MODEL=qwen3-reranker-0.6b.
+# Optional rerank: llama-server --rerank + LMSTUDIO_RERANK_URL / LMSTUDIO_RERANK_MODEL
+# / DUCKBOT_RERANK=1 (see docs/INTEGRATION.md).
 # OR DUCKBOT_EMBEDDING=openai + OPENAI_API_KEY, etc.
 
 # Verify
@@ -198,7 +199,7 @@ pwsh scripts/install.ps1     # Windows Task Scheduler
 | `LMSTUDIO_URL` | `http://127.0.0.1:1234/v1` | LM Studio endpoint |
 | `LMSTUDIO_API_KEY` | `lm-studio` | LM Studio bearer token |
 | `LMSTUDIO_MODEL` | `text-embedding-embeddinggemma-300m` | Embedding model id (reference deployment pins `text-embedding-nomic-embed-text-v1.5`) |
-| `LMSTUDIO_RERANK_MODEL` | `qwen3-reranker-0.6b` | Reranker model id used when `DUCKBOT_RERANK=1` |
+| `LMSTUDIO_RERANK_MODEL` | `qwen3-reranker-0.6b` | Reranker model id used when `DUCKBOT_RERANK=1`. Must be a model the endpoint really serves (backend selection verifies it); a llama-server `--rerank` GGUF name also works |
 | `DUCKBOT_GRAPH_FEED` | `0` | Set to `1` to feed every new memory into the entity graph (live on the reference deployment since v0.18.0) |
 | `MINIMAX_API_KEY` | (none) | MiniMax bearer token (only if explicitly selecting the deprecated MiniMax provider) |
 | `OPENAI_API_KEY` | (none) | OpenAI bearer token (if using OpenAI) |

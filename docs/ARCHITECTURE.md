@@ -81,7 +81,7 @@ For each query:
 
 Why RRF: it doesn't require score normalization (vector cosine distance and BM25 hits aren't on the same scale). It just uses ranks, which are scale-invariant.
 
-**Future:** add a cross-encoder rerank pass (Cohere, Jina, or local `qwen3-reranker`) before returning final results. Skipped for v0.1 — RRF alone is good enough at our scale.
+**Rerank (Layer 7):** opt-in cross-encoder pass (`DUCKBOT_RERANK=1` or `rerank=True`) over the fused candidates, served by a `/v1/rerank` endpoint — reference deployment runs llama.cpp `llama-server --rerank` with Qwen3-Reranker-4B (Q4_K_M GGUF) on loopback:8091, tunnelled to the brain host. Backend selection verifies the model is actually served before using it.
 
 ## Consolidation: episodic -> semantic
 
@@ -123,7 +123,7 @@ The watcher daemon (`scripts/start-watcher.sh`) replaced its ingest role:
 Scheduled maintenance on the reference Mac lives in Hermes cron
 (host-side, not repo code — full lineup in the README deployed-jobs
 table): nightly Hy-Memory consolidation + sync (03:00, no-agent),
-decay pruning (03:00, `qwen3-reranker-0.6b`), FSRS self-tune
+decay pruning (03:00), FSRS self-tune
 (Sun 04:00, no-agent), hourly brain-sync, and a service guardian
 (08:00/14:00/20:00).
 

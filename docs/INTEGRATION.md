@@ -241,7 +241,8 @@ python -m src.cli sync --dry-run
 | `DUCKBOT_WATCH_USE_FSEVENTS` | unset | macOS FSEvents watcher (chromadb+watchdog can segfault). |
 | `LMSTUDIO_URL` | `http://127.0.0.1:1234/v1` | LM Studio base URL. |
 | `LMSTUDIO_MODEL` | `text-embedding-embeddinggemma-300m` | Required embedding model for the default local LM Studio path. |
-| `LMSTUDIO_RERANK_MODEL` | `qwen3-reranker-0.6b` | Required local reranker model when `DUCKBOT_RERANK=1`. |
+| `LMSTUDIO_RERANK_URL` | unset | Rerank endpoint when `DUCKBOT_RERANK=1`. Reference deployment: `http://127.0.0.1:8091/v1/rerank` (llama.cpp `--rerank`, Qwen3-Reranker-4B GGUF). LM Studio itself has no rerank endpoint. |
+| `LMSTUDIO_RERANK_MODEL` | `qwen3-reranker-0.6b` | Reranker model id used when `DUCKBOT_RERANK=1`; it must be in the endpoint's `/v1/models` list or the backend is skipped. |
 | `DUCKBOT_REGEX_ONLY` | unset | Force regex-only fact extraction in `reflect()`. Use for offline / air-gapped / CI runs. (Legacy alias: `DUCKBOT_NO_LLM_EXTRACTION=1`.) The brain never auto-loads a chat model regardless of this setting. |
 | `LMSTUDIO_API_KEY` | `lm-studio` | Bearer token. LM Studio's recent builds require it. |
 | `HERMES_HOME` | `~/.hermes` | Hermes home dir. `brain_sync` writes to its context files. |

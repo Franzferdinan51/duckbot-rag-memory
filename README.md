@@ -187,7 +187,7 @@ LMSTUDIO_EMBED_DIM=768
 | Role | Model | Notes |
 |---|---|---|
 | Embeddings | LM Studio `text-embedding-nomic-embed-text-v1.5` (768-dim) | `DUCKBOT_EMBEDDING=lmstudio`; the nightly jobs self-load it |
-| Reranker | Qwen3 `qwen3-reranker-0.6b` (LM Studio) | decay scoring; no-op fallback if absent |
+| Reranker | Qwen3-Reranker-4B `Q4_K_M` GGUF (llama.cpp `--rerank`, `/v1/rerank`) | query-time rerank when `DUCKBOT_RERANK=1`; no-op fallback if absent. LM Studio has no rerank endpoint |
 | Decision gate | `d1-2b` via SystemOne (`POST /v1/systemone`) | the live D1 decider pair is d1-2b / d1-omni-2b; fails open |
 | Memory writer | `lfm3-omni-2b` (2.4 GB) in LM Studio | **live nightly consolidation writer**; load-on-dispatch; replaced Hy-Memory-30B on 2026-11-26 (too heavy; load had failed nightly on Robin); see [The Memory Writer Path](#the-memory-writer-path-hy-memory-retired-2026-11-26) |
 | Chat model | Hermes' own (served via Maya/LM Studio on the Mac) | brain jobs never load, unload, or punt the chat model |
@@ -206,7 +206,9 @@ LMSTUDIO_URL=http://127.0.0.1:1234/v1
 LMSTUDIO_KEY=<your LM Studio key>
 LMSTUDIO_MODEL=text-embedding-nomic-embed-text-v1.5
 LMSTUDIO_EMBED_DIM=768
-LMSTUDIO_RERANK_MODEL=qwen3-reranker-0.6b
+# LMSTUDIO_RERANK_URL=http://127.0.0.1:8091/v1/rerank  (llama-server --rerank)
+# LMSTUDIO_RERANK_MODEL=Qwen3-Reranker-4B-Q4_K_M.gguf
+# DUCKBOT_RERANK=1
 DUCKBOT_RERANK=1
 # No special flag needed for regex-only reflect(); it is the default
 # when no agent facts are supplied.
@@ -286,7 +288,7 @@ MCP server over SSH. The old Mac/Hermes-cron lineup below is retired.
 | Job | Schedule | What it does |
 |---|---|---|
 | `duckbot-brain-sync.timer` | hourly | `brain_sync` writes SOUL.md / MEMORY.md / USER.md context files — **Hermes only** (the combined target was retired in v0.18.0 and the OpenClaw targets removed entirely in v0.19.0) |
-| `duckbot-brain-decay.timer` | daily 03:00 | FSRS retention-floor pruning, scored by `qwen3-reranker-0.6b` |
+| `duckbot-brain-decay.timer` | daily 03:00 | Ebbinghaus decay pruning (never reranks; the reranker is a query-time layer) |
 | `duckbot-brain-nightly.timer` | daily 03:30 | Episodic → semantic consolidation with the light writer — load-on-dispatch (`lfm3-omni-2b`, unloaded after), fail-open to regex per chunk; a writer load failure now fails the job instead of reporting fake success. Also runs the incremental graph backfill (`scripts/backfill_graph.py`) |
 | `duckbot-fsrs.timer` | weekly, Sun 04:00 | Self-tunes the forgetting curve (no LLM) |
 | `duckbot-brain-backup.timer` | weekly, Sun 05:00 | Full brain backup (`scripts/backup-brain.sh` via `scripts/brain-backup-wrapper.sh`) into `data/backups/`, newest 4 kept — added v0.18.0; before this the backup script existed but nothing ever ran it |

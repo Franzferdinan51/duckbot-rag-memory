@@ -139,8 +139,7 @@ The watcher has been the recommended path since v0.10:
 Since 2026-11-04 the brain lives on **Robin** and scheduled
 maintenance runs as **systemd user timers on Robin** (host-side
 wrappers in `~/rag-jobs/`, not repo code — full lineup in the README
-deployed-jobs table): hourly brain-sync, decay pruning (03:00,
-`qwen3-reranker-0.6b`), nightly consolidation (03:30, writer
+deployed-jobs table): hourly brain-sync, decay pruning (03:00), nightly consolidation (03:30, writer
 `lfm3-omni-2b` load-on-dispatch — Hy-Memory-30B retired 2026-11-26),
 FSRS self-tune (Sun 04:00). The Mac Hermes reaches the brain via the
 `duckbot-memory` MCP server over SSH. The old Mac Hermes-cron lineup
