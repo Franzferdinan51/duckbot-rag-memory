@@ -428,6 +428,32 @@ def test_on_session_end_persists_durable_user_rules(provider, fake_brain):
     assert "Don't ask the wallet" in args[1]
 
 
+def test_on_session_end_handles_structured_content_lists(provider, fake_brain):
+    """Regression: a multimodal turn carries content as a LIST of parts.
+
+    ``(content or "").strip()`` on that list raised
+    ``AttributeError: 'list' object has no attribute 'strip'``, so the whole
+    hook died on every session that included an image and its durable rules
+    were never persisted. The text parts must still be read.
+    """
+    provider.initialize("s1", agent_context="primary", platform="cli")
+    provider._brain = fake_brain
+    provider._executor = MagicMock()
+
+    messages = [
+        {"role": "user", "content": [
+            {"type": "text", "text": "I always want you to verify before merging."},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+        ]},
+    ]
+    out = provider.on_session_end(messages)
+    assert out is not None, "structured content must not crash the session-end hook"
+    assert out["persisted"] == 1
+    args = provider._executor.submit.call_args[0]
+    assert "verify before merging" in args[1]
+    assert args[3] == "procedural"
+
+
 def test_on_session_end_no_durable_statements_returns_none(provider, fake_brain):
     """Session with no durable-shaped user statements → return None,
     no executor submit."""

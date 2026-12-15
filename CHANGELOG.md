@@ -42,6 +42,13 @@
 
 ### Fixed
 
+- Plugin: `on_session_end` crashed with `AttributeError: 'list' object has no
+  attribute 'strip'` whenever a turn carried structured content (a multimodal
+  message whose `content` is a list of `{"type": "text", ...}` / image parts).
+  The hook died before the durable-rule pass, so those sessions persisted
+  nothing. Message bodies now go through `_message_text()`, which reads the
+  text parts of a list or dict body. Regression test added
+  (`test_on_session_end_handles_structured_content_lists`).
 - Plugin: lifecycle events were silently dropped. The events DB path was
   built from `Path(__file__).parents[4]`, which only resolved to the repo
   from the `src/plugins/memory/duckbot_brain` mirror — from the canonical

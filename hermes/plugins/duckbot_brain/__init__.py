@@ -85,6 +85,37 @@ from src.extensions import tools as _tools
 logger = logging.getLogger(__name__)
 
 
+def _message_text(value) -> str:
+    """Plain text of a message body (string, or a list of content parts).
+
+    Hermes allows ``content`` to be a list of structured parts — a multimodal
+    turn carries ``{"type": "text", "text": ...}`` entries next to image blocks.
+    Calling ``.strip()`` on that list raised ``AttributeError: 'list' object has
+    no attribute 'strip'`` on every session end that included a picture, so the
+    durable-rule pass below never ran for those sessions.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        parts = []
+        for part in value:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                for key in ("text", "content", "value"):
+                    text = part.get(key)
+                    if isinstance(text, str) and text:
+                        parts.append(text)
+                        break
+        return " ".join(parts)
+    if isinstance(value, dict):
+        for key in ("text", "content", "value"):
+            text = value.get(key)
+            if isinstance(text, str):
+                return text
+    return ""
+
+
 # -----------------------------------------------------------------------------
 # Bridge mode (v0.16.0)
 #
@@ -793,7 +824,7 @@ class DuckBotBrainProvider:
         durable: list[str] = []
         for m in messages:
             role = (m.get("role") or m.get("sender") or "").lower()
-            content = (m.get("content") or m.get("text") or "").strip()
+            content = _message_text(m.get("content") or m.get("text")).strip()
             if role != "user" or not content:
                 continue
             # Length window: 12..800 chars. The pattern (always/never/
@@ -931,7 +962,7 @@ def on_session_end(messages=None) -> dict:
 
 
 # Also expose at module top-level for direct import access
-__version__ = "0.21.1"
+__version__ = "0.21.2"
 
 __all__ = [
     "register",
