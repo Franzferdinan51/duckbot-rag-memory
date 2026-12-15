@@ -171,8 +171,12 @@ function StatCard({ label, value }) {
 }
 function Failure({ error, retry, title, description }) {
   const t = usePluginI18n(ID);
+  // Keep the real cause visible: a 404 (route not mounted yet) and a dead
+  // gateway look identical behind the generic "Could not read memory data".
+  const detail = error && error.message ? String(error.message).slice(0, 200) : '';
+  const body = description || (detail ? t('readError') + ' (' + detail + ')' : t('readError'));
   return jsx('div', { role: 'alert', children: jsx(ErrorState, {
-    title: title || t('unavailable'), description: description || t('readError'),
+    title: title || t('unavailable'), description: body,
     children: action(t('retry'), retry),
   }) });
 }
