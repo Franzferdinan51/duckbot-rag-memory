@@ -4,6 +4,21 @@
 
 ### Fixed
 
+- Rerank backend selection now verifies what is really served. `Qwen3RerankerBackend.available()`
+  returned True whenever *anything* answered `/v1/models`, so an uninstalled model
+  (`qwen3-reranker-0.6b` is not in the LM Studio catalog) still won the backend pick and then
+  posted a chat payload at the configured URL and returned 0.0 for every document — rerank
+  silently off while reporting enabled. It is now False when the model is not in the served
+  list, and False whenever the configured URL is not a `/chat/completions` endpoint (so a
+  rerank endpoint falls through to `LMStudioBackend`). `LMStudioBackend.available()` now
+  requires a Cohere-style `results` list in the response. New helper `_models_url()` maps
+  `/v1/chat/completions` and `/v1/rerank` URLs to their `/v1/models`.
+  `tests/test_rerank_backend_availability.py` (6 tests).
+- Verified end to end with a real cross-encoder: llama-server `--rerank` serving
+  Qwen3-Reranker-4B Q4_K_M (GGUF) with `LMSTUDIO_RERANK_URL=http://127.0.0.1:8091/v1/rerank`
+  — pick is `LMStudioBackend`, scores 0.073 / 0.032 for the two relevant docs of four,
+  0.19 s for the batch.
+
 - `brain_sync` no longer wipes the live Hermes context files when its source is
   empty. `handle_brain_sync` used to write `§No memories stored yet.` /
   `§No user facts stored yet.` / `_No soul memories yet._` unconditionally, so a

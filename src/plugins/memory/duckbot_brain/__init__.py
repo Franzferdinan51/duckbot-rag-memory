@@ -962,7 +962,7 @@ def on_session_end(messages=None) -> dict:
 
 
 # Also expose at module top-level for direct import access
-__version__ = "0.21.3"
+__version__ = "0.21.4"
 
 __all__ = [
     "register",

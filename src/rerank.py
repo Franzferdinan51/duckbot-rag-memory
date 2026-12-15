@@ -217,6 +217,21 @@ class SentenceTransformersBackend:
         return scores
 
 
+def _models_url(chat_url: str) -> str:
+    """/v1/models URL for whichever endpoint the rerank URL points at.
+
+    Works for an LM Studio chat endpoint (.../v1/chat/completions) and for a
+    llama-server rerank endpoint (.../v1/rerank) — both expose /v1/models
+    next to it.
+    """
+    u = (chat_url or "").rstrip("/")
+    for suffix in ("/chat/completions", "/completions", "/rerank", "/embeddings"):
+        if u.endswith(suffix):
+            u = u[: -len(suffix)]
+            break
+    return u + "/models"
+
+
 class Qwen3RerankerBackend:
     """Rerank via /v1/chat/completions using qwen3-0.6b-reranker.
 
@@ -274,8 +289,20 @@ class Qwen3RerankerBackend:
             return [0.0] * len(docs)
 
     def available(self):
-        # Actually check LM Studio — don't assume just because the model is loaded
+        """True only when the configured model is really served.
+
+        It used to return True whenever anything answered /v1/models, so a
+        model that is not installed still won the backend pick and then scored
+        every document 0.0 — rerank silently off while reporting enabled (the
+        state `qwen3-reranker-0.6b` was in, since it is not in the LM Studio
+        catalog: `lms get qwen3-reranker-0.6b` finds nothing).
+        """
         try:
+            # This backend speaks /chat/completions only. If the configured URL
+            # is a rerank endpoint (llama-server /v1/rerank), let
+            # LMStudioBackend handle it instead of posting a chat payload at it.
+            if not (self.url or "").rstrip("/").endswith("/chat/completions"):
+                return False
             import httpx, os as _os
             key = (
                 _os.environ.get("LMSTUDIO_KEY")
@@ -287,8 +314,13 @@ class Qwen3RerankerBackend:
             if key:
                 hdrs["Authorization"] = "Bearer " + key
             with httpx.Client(timeout=5.0) as client:
-                resp = client.get("http://127.0.0.1:1234/v1/models", headers=hdrs)
-            return resp.status_code == 200
+                resp = client.get(_models_url(self.url), headers=hdrs)
+            if resp.status_code != 200:
+                return False
+            data = resp.json() or {}
+            ids = [str(m.get("id", "")) for m in (data.get("data") or [])]
+            want = self.model.lower()
+            return any(i.lower() == want or i.lower().endswith("/" + want) for i in ids)
         except Exception:
             return False
 
@@ -342,8 +374,12 @@ class LMStudioBackend:
                     json={"model": self.model, "query": "test", "documents": ["doc"]},
                     headers=headers,
                 )
-                # Any non-404/401/500 class error means the endpoint exists
-                return resp.status_code < 500 and "error" not in resp.json()
+                if resp.status_code >= 400:
+                    return False
+                data = resp.json() or {}
+                # A Cohere-style rerank response carries `results`; an
+                # "unexpected endpoint" style body does not.
+                return isinstance(data.get("results"), list) and "error" not in data
         except Exception:
             return False
 
